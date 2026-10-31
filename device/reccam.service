@@ -1,0 +1,13 @@
+[Unit]
+Description=RecCam standalone recording UI
+After=sdexec.service init_display.service
+Conflicts=desktop-ui.service
+
+[Service]
+Type=simple
+KillMode=process
+TimeoutStopSec=40
+ExecStart=/data/reccam-start.sh
+ExecStopPost=/mnt/media_rw/emulated/StoryCam/kiosk-exit.sh
+User=root
+Group=root

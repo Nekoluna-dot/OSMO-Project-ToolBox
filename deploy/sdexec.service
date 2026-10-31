@@ -1,0 +1,13 @@
+[Unit]
+Description=Remount SD card exec for StoryCam (exfat is noexec by default)
+DefaultDependencies=no
+After=local-fs.target
+Before=desktop-ui.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/data/sdexec.sh
+
+[Install]
+WantedBy=multi-user.target

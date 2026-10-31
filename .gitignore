@@ -1,0 +1,8 @@
+# 构建产物与缓存（可安全删除，重新编译会生成）
+dist/
+.zig-cache/
+.tmp/
+build/
+release/
+*.bmp
+*.zip

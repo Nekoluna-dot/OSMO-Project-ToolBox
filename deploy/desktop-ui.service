@@ -1,0 +1,12 @@
+[Unit]
+Description=Standalone desktop UI (desktop-ui)
+After=sdexec.service init_display.service
+
+[Service]
+Type=simple
+# desktop-ui launches kiosk-exit.sh on exit; KillMode=process keeps it alive.
+KillMode=process
+TimeoutStopSec=40
+ExecStart=/data/storycam-desktop.sh
+User=root
+Group=root

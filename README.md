@@ -1,0 +1,53 @@
+﻿# StoryCam Desktop
+
+DJI Osmo Action 5 Pro 上的自定义桌面环境：以 kiosk 方式接管屏幕，运行一套
+LVGL 8.3 桌面 UI（`lvgl-ui`）和一个独立的专业录像 UI（`rec-cam`）。
+
+> 这是一份**可独立编译**的源码包：包含全部 C 源码、设备端 shell 脚本、
+> systemd unit、交叉编译脚本，以及 zig 工具链与预编译依赖库。
+> 不需要原始开发目录里的任何东西。
+
+## 快速开始
+
+```powershell
+# 1) 编译（在仓库根目录）
+powershell -ExecutionPolicy Bypass -File scripts\build-lvgl.ps1     # -> dist\lvgl-ui
+powershell -ExecutionPolicy Bypass -File scripts\build-reccam.ps1   # -> dist\rec-cam
+
+# 2) 部署到相机（USB 连接、adb 可用）
+powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1 -Serial 123456789ABCDEF
+
+# 3) 启动桌面
+adb -s 123456789ABCDEF shell "systemctl start desktop-ui"
+# 回相机（退出 kiosk）：
+adb -s 123456789ABCDEF shell "systemctl stop desktop-ui"
+```
+
+## 目录
+
+| 目录 | 内容 |
+|---|---|
+| `src/lvgl_ui/` | 桌面 UI 源码（入口 `main.c`、Wayland 平台层 `lvgl_port.c`、逻辑层 `logic/`、界面 `ui/`、UI 库 `ui/kit/`） |
+| `src/desktop_ui.c` | 旧版单文件桌面（保留参考，不参与编译） |
+| `reccam/` | 独立录像 UI（`rec_cam.c`） |
+| `device/` | 设备端脚本：kiosk 进出、录像管线、WiFi、热点、屏幕/背光、剪贴板、系统信息… |
+| `deploy/` | systemd unit、启动器、weston 补丁 shim（`libwfix.so`） |
+| `scripts/` | `build-lvgl.ps1` / `build-reccam.ps1` / `deploy.ps1` |
+| `tools/` | `xdg_shell_min` 协议垫片、`btattach_min`、`libwfix` 源码、zig 0.16.0 |
+| `vendor/lvgl/` | LVGL 8.3.11 源码（构建时全量编译） |
+| `sysroot/` | 交叉链接用的预编译库与头文件（wayland-client / freetype / gbm / gles） |
+| `assets/fonts/` | 运行时字体（NotoSansSC Bold/Medium、mdi） |
+| `docs/` | 交接文档、构建说明、UI 库说明、屏幕/亮度专题 |
+
+## 文档
+
+- **[docs/AI-HANDOVER.md](docs/AI-HANDOVER.md)** — 交接主文档：环境、架构、已完成/未完成、所有坑
+- **[docs/BUILD.md](docs/BUILD.md)** — 编译链细节、产物、验证方法
+- **[docs/ui-kit.md](docs/ui-kit.md)** — UI 库（设计令牌 + 控件）
+- **[docs/display-brightness.md](docs/display-brightness.md)** — 背光/亮度专题（含一次黑屏事故的记录）
+
+## 设备约定
+
+- 相机序列号：`123456789ABCDEF`（现场可能有第二台设备，**所有 adb 命令都要带 `-s`**）
+- 设备端根目录：`/mnt/media_rw/emulated/StoryCam`（SD 卡，exfat）
+- 屏幕：主屏 712×400（面板原生 400×712，weston `rotate-270`），副屏 342×342
