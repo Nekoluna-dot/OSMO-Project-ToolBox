@@ -136,17 +136,21 @@ static void mk_screen_bg(lv_obj_t *scr)
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
 }
 
-/* header 统一走 kit：文字式返回 + 一条横贯细线（跟首页/工具同一套） */
+/* header 统一走 kit：文字式返回 + 一条横贯细线（跟首页/工具同一套）
+ * 返回文字与大标题的行盒都相对 header 高度居中，不再拍脑袋定 y */
 static void mk_topbar(lv_obj_t *scr, const char *title, lv_event_cb_t back_cb)
 {
-    lv_obj_t *b = mk_box(scr, K_PAD, 12, 76, 32, 0x000000, LV_OPA_TRANSP, 0);
+    lv_obj_t *b = mk_box(scr, K_PAD, (K_HEAD_H - 32) / 2, 76, 32, 0x000000, LV_OPA_TRANSP, 0);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(b, back_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_set_style_bg_color(b, lv_color_hex(K_PRESS), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
-    mk_label(b, "< 返回", 15, C_DIM, 0, 6);
-    lv_obj_t *tl = mk_label(scr, title, K_FS_TITLE, C_TEXT, K_PAD + 92, 12);
-    lv_obj_set_style_text_font(tl, ui_font_bold(K_FS_TITLE), 0);
+    const lv_font_t *f_back = ui_font(15);
+    mk_label(b, "< 返回", 15, C_DIM, 0, (K_HEAD_H - lv_font_get_line_height(f_back)) / 2 - (K_HEAD_H - 32) / 2);
+    const lv_font_t *f_title = ui_font_bold(K_FS_TITLE);
+    lv_obj_t *tl = mk_label(scr, title, K_FS_TITLE, C_TEXT, K_PAD + 92,
+                            (K_HEAD_H - lv_font_get_line_height(f_title)) / 2);
+    lv_obj_set_style_text_font(tl, f_title, 0);
     k_rule(scr, 0, K_HEAD_H - 1, K_W, K_LINE);
 }
 
@@ -321,37 +325,18 @@ static lv_obj_t *mk_switch_row(lv_obj_t *p, int y, int w, const char *title,
         row_press_style(r);
         if (cb) lv_obj_add_event_cb(r, cb, LV_EVENT_CLICKED, NULL);
     }
-    mk_label(r, title, 16, enabled ? C_TEXT : 0x8C8880, 18, 5);
-    lv_obj_t *s = mk_label(r, sub, 11, enabled ? 0x8C8880 : 0x6B655C, 18, 30);
+    /* 主/副文字整块在 50px 行内居中（按真实行盒高度算，不写死） */
+    const lv_font_t *f_t = ui_font(16);
+    const lv_font_t *f_s = ui_font(11);
+    int total = lv_font_get_line_height(f_t) + 2 + lv_font_get_line_height(f_s);
+    int y_t = (50 - total) / 2;
+    mk_label(r, title, 16, enabled ? C_TEXT : 0x8C8880, 18, y_t);
+    lv_obj_t *s = mk_label(r, sub, 11, enabled ? 0x8C8880 : 0x6B655C, 18,
+                           y_t + lv_font_get_line_height(f_t) + 2);
     if (out_sub) *out_sub = s;
-    lv_obj_t *sw = mk_switch(r, w - SW_TRACK_W - 18, 9, on);
+    lv_obj_t *sw = mk_switch(r, w - SW_TRACK_W - 18, (50 - SW_TRACK_H) / 2 + 4, on);
     if (!enabled) lv_obj_set_style_bg_opa(sw, (lv_opa_t)140, 0);
     return sw;
-}
-
-static void child_fade(void *o, int32_t v)
-{
-    lv_obj_set_style_opa((lv_obj_t *)o, (lv_opa_t)v, 0);
-}
-
-/* stagger the rows in when the page is (re)entered */
-static void settings_enter_cb(lv_event_t *e)
-{
-    (void)e;
-    uint32_t n = lv_obj_get_child_cnt(scr_set);
-    for (uint32_t i = 0; i < n; i++) {
-        lv_obj_t *c = lv_obj_get_child(scr_set, i);
-        lv_obj_set_style_opa(c, 0, 0);
-        lv_anim_t a;
-        lv_anim_init(&a);
-        lv_anim_set_var(&a, c);
-        lv_anim_set_values(&a, 0, 255);
-        lv_anim_set_time(&a, 240);
-        lv_anim_set_delay(&a, 40 + i * 18);
-        lv_anim_set_exec_cb(&a, child_fade);
-        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-        lv_anim_start(&a);
-    }
 }
 
 static void build_settings(void)
@@ -361,6 +346,11 @@ static void build_settings(void)
     mk_topbar(scr_set, "设置", set_back_cb);
 
     const int w = SCR_W - MARGIN * 2;
+    /* 42px 行里 16px 标题与 13px 数值的垂直居中 y（按真实行盒算） */
+    const lv_font_t *f16 = ui_font(16);
+    const lv_font_t *f13 = ui_font(13);
+    const int y_lbl = (42 - lv_font_get_line_height(f16)) / 2;
+    const int y_val = y_lbl + (lv_font_get_line_height(f16) - lv_font_get_line_height(f13)) / 2;
     int y = K_HEAD_H + 14;      /* header 细线在 55，内容必须从它下面开始 */
 
     /* ---------- 网络与连接 ---------- */
@@ -395,7 +385,7 @@ static void build_settings(void)
     y += 16;
 
     lv_obj_t *r1 = mk_plate(scr_set, MARGIN, y, w, 42, 0);
-    mk_label(r1, "亮度", 16, C_TEXT, 18, 12);
+    mk_label(r1, "亮度", 16, C_TEXT, 18, y_lbl);
     br_slider = lv_slider_create(r1);
     /* ★ 命中区必须是 24px：之前对象只有 2px 高，视觉上轨道很宽但只有正中
      *   2 个像素能摸到，实际表现就是"亮度调不了"。轨道靠 pad_ver 压细。 */
@@ -406,11 +396,11 @@ static void build_settings(void)
     style_slider(br_slider);
     lv_obj_add_event_cb(br_slider, br_changed_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(br_slider, br_released_cb, LV_EVENT_RELEASED, NULL);
-    br_val = mk_label(r1, "--", 13, 0xC9C5BF, w - 58, 9);
+    br_val = mk_label(r1, "--", 13, 0xC9C5BF, w - 58, y_val);
 
     y += 42 + 4;
     lv_obj_t *rv = mk_plate(scr_set, MARGIN, y, w, 42, 0);
-    mk_label(rv, "音量", 16, C_TEXT, 18, 12);
+    mk_label(rv, "音量", 16, C_TEXT, 18, y_lbl);
     vol_slider = lv_slider_create(rv);
     lv_obj_set_pos(vol_slider, 120, 10);
     lv_obj_set_size(vol_slider, 440, 24);
@@ -419,22 +409,23 @@ static void build_settings(void)
     style_slider(vol_slider);
     lv_obj_add_event_cb(vol_slider, vol_changed_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(vol_slider, vol_released_cb, LV_EVENT_RELEASED, NULL);
-    vol_val = mk_label(rv, "--", 13, 0xC9C5BF, w - 58, 9);
+    vol_val = mk_label(rv, "--", 13, 0xC9C5BF, w - 58, y_val);
 
     y += 42 + 4;
     lv_obj_t *r2 = mk_plate(scr_set, MARGIN, y, w, 42, 0);
     lv_obj_add_flag(r2, LV_OBJ_FLAG_CLICKABLE);
     row_press_style(r2);
     lv_obj_add_event_cb(r2, set_autoscreen_cb, LV_EVENT_CLICKED, NULL);
-    mk_label(r2, "自动息屏", 16, C_TEXT, 18, 12);
-    ac_val = mk_label(r2, "关闭", 13, 0xC9C5BF, 150, 9);
+    mk_label(r2, "自动息屏", 16, C_TEXT, 18, y_lbl);
+    /* 当前值跟亮度/音量的数值同一列（右缘对齐），不再孤零零卡在 x=150 */
+    ac_val = mk_label(r2, "关闭", 13, 0xC9C5BF, w - 58, y_val);
     {
         lv_obj_t *c = mk_label(r2, IC_CHEV, 0, 0x6B655C, w - 32, 11);
         lv_obj_set_style_text_font(c, ui_font_icon(20), 0);
     }
 
     net_row_refresh();
-    lv_obj_add_event_cb(scr_set, settings_enter_cb, LV_EVENT_SCREEN_LOADED, NULL);
+    /* 旧的逐控件淡入 stagger 已移除：每帧全屏透明度混合在小核上掉帧，且页面秒开更跟手 */
 }
 /* flat slider look shared by brightness and volume */
 static void style_slider(lv_obj_t *s)
@@ -661,7 +652,7 @@ static void show_pw(const char *ssid, const char *sec)
     lv_textarea_set_text(pw_ta, "");
     lv_keyboard_set_textarea(pw_kb, pw_ta);
     cur = S_PW;
-    lv_scr_load_anim(scr_pw, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_pw);
 }
 
 /* ---------------------------- screen switching ---------------------------- */
@@ -669,7 +660,7 @@ void ui_show_home(void)
 {
     cur = S_HOME;
     logic_wifi_status_refresh();     /* the header shows it: don't show a stale state */
-    lv_scr_load_anim(ui_home_screen(), LV_SCR_LOAD_ANIM_MOVE_RIGHT, 240, 0, false);
+    lv_scr_load(ui_home_screen());
 }
 
 /* ---------------------------- network details ----------------------------
@@ -782,7 +773,7 @@ static void ni_show(int i)
 {
     ni_idx = i;
     ni_paint();
-    lv_scr_load_anim(scr_netinfo, LV_SCR_LOAD_ANIM_MOVE_LEFT, 220, 0, false);
+    lv_scr_load(scr_netinfo);
 }
 
 static void net_row_long_cb(lv_event_t *e)
@@ -797,7 +788,7 @@ void ui_show_settings(void)
     cur = S_SETTINGS;
     logic_wifi_status_refresh();
     set_view();
-    lv_scr_load_anim(scr_set, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_set);
 }
 
 /* Called by the settings row "无线网络" (forward-declared above).
@@ -809,8 +800,9 @@ static void show_wifi_anim(int back)
     logic_wifi_status_refresh();
     need_view = 1;
     wifi_view();
-    lv_scr_load_anim(scr_wifi, back ? LV_SCR_LOAD_ANIM_MOVE_RIGHT : LV_SCR_LOAD_ANIM_MOVE_LEFT,
-                     240, 0, false);
+    /* 全工程页面切换一律瞬时加载：lv_scr_load_anim 连发时 LVGL 8.3 内部
+     * prev_scr/动画状态会打架，快速点"工具→系统信息"就能复现段错误崩溃 */
+    lv_scr_load(scr_wifi);
 }
 
 /* Picks up WiFi completion messages from logic and keeps the list in sync. */

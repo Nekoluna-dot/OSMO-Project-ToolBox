@@ -26,7 +26,7 @@
 #define SCR_W   712
 #define SCR_H   400
 #define MARGIN  18
-#define TOP_H   58
+#define TOP_H   K_HEAD_H      /* header 高度统一用 kit 的 66 */
 #define ROW_H   42
 #define MAX_ENT 48
 #define MAX_LRC 24
@@ -375,7 +375,7 @@ static void video_pump(void)
             if (vid_btn_pp) set_text(pill_text(vid_btn_pp), "播放");
             if (lv_scr_act() == scr_video) {
                 ui_gallery_rebuild();
-                lv_scr_load_anim(scr_gal, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 240, 0, false);
+                lv_scr_load(scr_gal);
             }
             return;
         }
@@ -396,7 +396,7 @@ static void vid_stop_cb(lv_event_t *e)
     (void)e;
     video_stop();
     ui_gallery_rebuild();
-    lv_scr_load_anim(scr_gal, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 240, 0, false);
+    lv_scr_load(scr_gal);
 }
 
 static void vid_info_cb(lv_event_t *e)
@@ -414,14 +414,14 @@ static void vid_audio_cb(lv_event_t *e)
     snprintf(path, sizeof path, "%s", playing_path);
     if (!path[0]) return;
     video_stop();
-    lv_scr_load_anim(scr_play, LV_SCR_LOAD_ANIM_FADE_IN, 240, 0, false);
+    lv_scr_load(scr_play);
     start_player(path, 0);
 }
 
 static void video_play(const char *path)
 {
     snprintf(playing_path, sizeof playing_path, "%s", path);
-    lv_scr_load_anim(scr_video, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_video);
     if (video_start(path) < 0) {
         ui_toast("视频启动失败");
         return;
@@ -616,7 +616,7 @@ void ui_gallery_play(const char *path)
         video_play(path);
         return;
     }
-    lv_scr_load_anim(scr_play, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_play);
     start_player(path, 0);
 }
 
@@ -643,7 +643,7 @@ static void play_back_cb(lv_event_t *e)
     media_stop();
     if (suspended_for_video) { lvgl_port_resume(); suspended_for_video = 0; }
     ui_gallery_rebuild();
-    lv_scr_load_anim(scr_gal, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 240, 0, false);
+    lv_scr_load(scr_gal);
 }
 
 static void pp_cb(lv_event_t *e)
@@ -741,15 +741,11 @@ static void video_tick(lv_timer_t *t)
 }
 
 /* -------------------------------- build -------------------------------- */
+/* header 走 kit 的 k_screen（返回、大标题、分隔线跟其它页同一套），
+ * 原来路径/曲名塞在标题正下方，行盒一叠就把字切在分隔线上了 */
 static lv_obj_t *mk_screen(const char *title, lv_event_cb_t back)
 {
-    lv_obj_t *s = lv_obj_create(NULL);
-    lv_obj_remove_style_all(s);
-    lv_obj_set_style_bg_color(s, lv_color_hex(C_BG), 0);
-    lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
-    mk_pill(s, MARGIN, 12, 92, "< 返回", back);
-    mk_label(s, title, 24, C_TEXT, MARGIN + 106, 16);
-    return s;
+    return k_screen(title, back, NULL, NULL, NULL);
 }
 
 static lv_obj_t *mk_list(lv_obj_t *s, int y)
@@ -770,15 +766,18 @@ void ui_gallery_init(void)
 {
     /* browser */
     scr_gal = mk_screen("文件管理", gal_back_cb);
-    gal_path = mk_label(scr_gal, cur_dir, 14, 0x6B655C, MARGIN + 106, 44);
-    lv_obj_set_width(gal_path, SCR_W - MARGIN * 2 - 110);
+    /* 当前路径放 header 右侧（垂直居中 + 超长打点），不再跟标题叠在一起 */
+    gal_path = mk_label(scr_gal, cur_dir, 14, 0x6B655C, 320,
+                        (K_HEAD_H - lv_font_get_line_height(ui_font(14))) / 2);
+    lv_obj_set_width(gal_path, K_W - K_PAD - 320);
     lv_label_set_long_mode(gal_path, LV_LABEL_LONG_DOT);
-    gal_list = mk_list(scr_gal, TOP_H + 12);
+    gal_list = mk_list(scr_gal, TOP_H + 14);
 
     /* player */
     scr_play = mk_screen("播放", play_back_cb);
-    play_title = mk_label(scr_play, "-", 20, C_TEXT, MARGIN + 106, 44);
-    lv_obj_set_width(play_title, SCR_W - MARGIN * 2 - 110);
+    play_title = mk_label(scr_play, "-", 20, C_TEXT, 320,
+                          (K_HEAD_H - lv_font_get_line_height(ui_font(20))) / 2);
+    lv_obj_set_width(play_title, K_W - K_PAD - 320);
     lv_label_set_long_mode(play_title, LV_LABEL_LONG_DOT);
 
     play_state = mk_label(scr_play, "未播放", 16, C_DIM, MARGIN, 96);
@@ -852,5 +851,5 @@ void ui_show_gallery(void)
     }
     gal_load(cur_dir);
     ui_gallery_rebuild();
-    lv_scr_load_anim(scr_gal, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_gal);
 }

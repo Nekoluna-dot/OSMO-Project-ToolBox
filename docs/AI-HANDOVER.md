@@ -306,6 +306,13 @@ DJI 的 weston **没有 wl_seat**（不导出输入），且 xdg-shell 有缺陷
 - 路径不要用 MSYS 风格（`/d/...`）；Windows 侧用 `D:/...`
 - 多设备时必须 `-s`
 
+### 9.9 页面切换禁止用 lv_scr_load_anim（会崩）
+LVGL 8.3 的 `lv_scr_load_anim` 带 240ms 动画时，上一次加载动画没跑完又叠一次
+（手指快速"工具→系统信息"就能复现），内部 prev_scr/scr_to_load 状态打架，
+`lv_obj_set_pos` 解引用野指针 → **段错误崩溃重启**。
+**全工程页面切换一律 `lv_scr_load()`（瞬时）**——已验证 120ms 间隔连切 48 次无崩溃。
+瞬时加载同时消灭了 240ms 的滑动等待，页面秒开。
+
 ---
 
 ## 10. 接手建议（第一小时）
@@ -322,6 +329,26 @@ DJI 的 weston **没有 wl_seat**（不导出输入），且 xdg-shell 有缺陷
 
 ## 11. 变更记录（最近一轮）
 
+- **修复快速切页必崩**（segfault → 桌面重启循环，体感就是"卡死"）：
+  全工程 `lv_scr_load_anim(240ms)` → `lv_scr_load()` 瞬时加载，见 §9.9；
+  移除设置页逐控件淡入 stagger（每帧全屏透明度混合掉帧）
+- **FreeType 缓存重配**：`lv_freetype_init(0, 0, 4MB)`（faces/sizes 不再设限，
+  原来 8 面/24 槽对 5 字面×二十字号疯狂驱逐重开）+ `LV_FREETYPE_SBIT_CACHE 1`
+  （缓存光栅化位图而非矢量轮廓，同负载 CPU 25%→18%）
+- FPS 排查结论：面板 60Hz、LVGL 渲染 62fps@25%CPU 都够 —— 之前的"卡"
+  主体是崩溃重启循环 + 动画排队，不是渲染力不足
+- **纵向居中全面改为按真实字体行盒计算**（kit.c 的 `lh()/vcenter()/two_line_y()`）：
+  FreeType 中文字体行盒 ≈ 字号 ×1.4~1.5，之前写死的 y 是拿字号当文字高度拍的，
+  造成标题顶线、箭头悬空、单位错位。涉及 k_screen/k_statusbar/k_nav_row/
+  k_list_row/k_switch_row/k_slider_row/k_state 全部控件
+- 新增 `k_val_unit()`：大数字+单位 flex 行，单位自动贴数字右侧并垂直居中
+  （首页 °C/%、k_readout 都走它），不再手摆 x 偏移
+- 新增 `k_val_unit` 后设置页数值列右对齐（亮度/音量/自动息屏同一列）；
+  设置页顶栏、开关行同样按行盒居中
+- 背光页内容整体下移留白、脚注行距统一；相册页 header 换 `k_screen`，
+  路径/曲名移到 header 右侧（原来叠在标题下被分隔线裁切）
+- 对比度：K_LINE2 0x141414→0x2C2C2E（行分隔线在纯黑上可见）、
+  K_FAINT 0x5A5A5E→0x707074（暗字可读）
 - UI 库 `ui/kit` 建立；首页/设置/工具/扩展页迁移
 - 配色改为 iOS 系统色（systemBlue/Green/Yellow/Red + label 层级 + separator）
 - 圆角：按钮 8 / toast 12 / 开关胶囊 / 滑杆圆钮；列表行保持通栏

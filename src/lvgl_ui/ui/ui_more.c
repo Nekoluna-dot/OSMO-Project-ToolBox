@@ -168,7 +168,7 @@ static void ai_open_cfg_cb(lv_event_t *e)
 {
     (void)e;
     cfg_refresh();
-    lv_scr_load_anim(scr_aicfg, LV_SCR_LOAD_ANIM_MOVE_LEFT, 220, 0, false);
+    lv_scr_load(scr_aicfg);
 }
 
 static const char *effort_name(int e)
@@ -233,7 +233,7 @@ static void show_aiin(int field)
     lv_label_set_text(in_title, t);
     lv_textarea_set_text(in_ta, cur);
     lv_keyboard_set_textarea(kb_in, in_ta);
-    lv_scr_load_anim(scr_aiin, LV_SCR_LOAD_ANIM_MOVE_LEFT, 220, 0, false);
+    lv_scr_load(scr_aiin);
 }
 
 static void cfg_row_base_cb(lv_event_t *e)  { (void)e; show_aiin(F_BASE); }
@@ -313,7 +313,7 @@ static void aim_list_cb(lv_event_t *e)
     logic_ai_set_model(aim_ids[idx]);
     ui_toast("模型已保存");
     cfg_refresh();
-    lv_scr_load_anim(scr_aicfg, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 220, 0, false);
+    lv_scr_load(scr_aicfg);
 }
 
 static void models_rebuild(void)
@@ -362,7 +362,7 @@ static void model_pick_cb(lv_event_t *e)
         ui_toast("模型已保存");
     }
     cfg_refresh();
-    lv_scr_load_anim(scr_aicfg, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 220, 0, false);
+    lv_scr_load(scr_aicfg);
 }
 
 static void aim_tick(lv_timer_t *t)
@@ -389,14 +389,14 @@ static void show_models(void)
         set_text(aim_status, "正在获取...");
         lv_timer_resume(aim_timer);
     }
-    lv_scr_load_anim(scr_aimodels, LV_SCR_LOAD_ANIM_MOVE_LEFT, 220, 0, false);
+    lv_scr_load(scr_aimodels);
 }
 
 static void models_back_cb(lv_event_t *e)
 {
     (void)e;
     cfg_refresh();
-    lv_scr_load_anim(scr_aicfg, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 220, 0, false);
+    lv_scr_load(scr_aicfg);
 }
 
 static void models_refresh_cb(lv_event_t *e)
@@ -435,7 +435,7 @@ static void ai_send_cb(lv_event_t *e)
     if (!logic_ai_configured()) {
         ui_toast("请先配置 API");
         cfg_refresh();
-        lv_scr_load_anim(scr_aicfg, LV_SCR_LOAD_ANIM_MOVE_LEFT, 220, 0, false);
+        lv_scr_load(scr_aicfg);
         return;
     }
     /* copy it out first: the pointer returned by lv_textarea_get_text() points
@@ -701,7 +701,7 @@ void ui_show_more(void)
     char t[256];
     snprintf(t, sizeof t, "答：%s / %s", b[0] ? b : "未配置", m[0] ? m : "-");
     set_text(more_net_val, t);
-    lv_scr_load_anim(scr_more, LV_SCR_LOAD_ANIM_MOVE_LEFT, 220, 0, false);
+    lv_scr_load(scr_more);
 }
 
 void ui_show_ai(void)
@@ -710,7 +710,7 @@ void ui_show_ai(void)
     set_text(ai_log, conv[0] ? conv : "（还没有对话）");
     set_text(ai_status, "就绪");
     ai_set_send_label();
-    lv_scr_load_anim(scr_ai, LV_SCR_LOAD_ANIM_MOVE_LEFT, 220, 0, false);
+    lv_scr_load(scr_ai);
 }
 
 void ui_show_rid(void) { logic_rid_open(); }

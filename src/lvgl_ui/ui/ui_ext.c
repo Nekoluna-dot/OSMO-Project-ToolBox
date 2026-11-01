@@ -219,24 +219,28 @@ static void build_disp(void)
 {
     mk_screen(&scr_disp, "屏幕与背光", NULL, NULL);
 
-    mk_label(scr_disp, "主屏亮度", 17, C_DIM, MARGIN, 66);
-    lbl_main = mk_label(scr_disp, "—", 17, C_TEXT, 200, 66);
-    slv_main = mk_slider(scr_disp, MARGIN, 96, SCR_W - MARGIN * 2, 255, main_slider_cb);
+    /* 内容从 header 细线下方 12px 起，行与行留足空隙 */
+    mk_label(scr_disp, "主屏亮度", 17, C_DIM, MARGIN, 78);
+    lbl_main = mk_label(scr_disp, "—", 17, C_TEXT, 200, 78);
+    slv_main = mk_slider(scr_disp, MARGIN, 108, SCR_W - MARGIN * 2, 255, main_slider_cb);
 
-    mk_label(scr_disp, "副屏亮度", 17, C_DIM, MARGIN, 136);
-    lbl_sub = mk_label(scr_disp, "—", 17, C_TEXT, 200, 136);
-    lbl_sub_state = mk_label(scr_disp, "—", 15, C_DIM, 320, 138);
-    slv_sub = mk_slider(scr_disp, MARGIN, 166, SCR_W - MARGIN * 2 - 110, 255, sub_slider_cb);
-    lv_obj_t *subsw = mk_switch(scr_disp, SCR_W - MARGIN - 84, 152, sub_toggle_cb);
+    mk_label(scr_disp, "副屏亮度", 17, C_DIM, MARGIN, 148);
+    lbl_sub = mk_label(scr_disp, "—", 17, C_TEXT, 200, 148);
+    /* "亮/灭"状态与数值同轴线（17px 与 15px 字体行盒差值补齐） */
+    lbl_sub_state = mk_label(scr_disp, "—", 15, C_DIM, 320,
+                             148 + (lv_font_get_line_height(ui_font(17)) -
+                                    lv_font_get_line_height(ui_font(15))) / 2);
+    slv_sub = mk_slider(scr_disp, MARGIN, 178, SCR_W - MARGIN * 2 - 110, 255, sub_slider_cb);
+    lv_obj_t *subsw = mk_switch(scr_disp, SCR_W - MARGIN - 84, 164, sub_toggle_cb);
     if (logic_ext_sub_on()) lv_obj_add_state(subsw, LV_STATE_CHECKED);   /* 初始状态跟着实际亮度 */
 
-    mk_pill(scr_disp, MARGIN, 208, 130, "立即息屏", screenoff_cb, NULL);
-    mk_pill(scr_disp, MARGIN + 142, 208, 130, "副屏全亮", sub_full_cb, NULL);
+    mk_pill(scr_disp, MARGIN, 222, 130, "立即息屏", screenoff_cb, NULL);
+    mk_pill(scr_disp, MARGIN + 142, 222, 130, "副屏全亮", sub_full_cb, NULL);
 
-    mk_label(scr_disp, "主屏是 AMOLED：背光写 0 会被硬件钳在最低亮，",         14, 0x6B655C, MARGIN, 268);
-    mk_label(scr_disp, "真正黑屏由界面把整屏画成纯黑（30s 自动息屏已这样做）。", 14, 0x6B655C, MARGIN, 290);
-    mk_label(scr_disp, "副屏 342x342 独立背光；两块屏的节点映射可用",          14, 0x6B655C, MARGIN, 318);
-    mk_label(scr_disp, "screen.sh test / setmap 现场标定。",                    14, 0x6B655C, MARGIN, 340);
+    mk_label(scr_disp, "主屏是 AMOLED：背光写 0 会被硬件钳在最低亮，",         14, 0x6B655C, MARGIN, 284);
+    mk_label(scr_disp, "真正黑屏由界面把整屏画成纯黑（30s 自动息屏已这样做）。", 14, 0x6B655C, MARGIN, 306);
+    mk_label(scr_disp, "副屏 342x342 独立背光；两块屏的节点映射可用",          14, 0x6B655C, MARGIN, 330);
+    mk_label(scr_disp, "screen.sh test / setmap 现场标定。",                    14, 0x6B655C, MARGIN, 352);
 }
 
 /* ------------------------------ 长续航 ------------------------------ */

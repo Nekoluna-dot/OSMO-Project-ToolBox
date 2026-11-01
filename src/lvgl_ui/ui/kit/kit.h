@@ -34,9 +34,9 @@
 #define K_INK       0xFFFFFF   /* TotalWhite —— 主文字用纯白（DJI 的做法） */
 #define K_INK2      0x999999   /* secondaryLabel（白 60%） */
 #define K_DIM       0x8E8E93   /* systemGray */
-#define K_FAINT     0x5A5A5E   /* tertiaryLabel（白 30%） */
+#define K_FAINT     0x707074   /* tertiaryLabel（白 ~40%，黑底上要能读出来） */
 #define K_LINE      0x38383A   /* separator（iOS 不透明分隔线） */
-#define K_LINE2     0x141414   /* Gray0 */
+#define K_LINE2     0x2C2C2E   /* Gray0 —— 之前 0x141414 在纯黑上完全看不见 */
 #define K_ACCENT    0x0A84FF   /* systemBlue —— 苹果的控件色（返回/滑杆/按钮） */
 #define K_YELLOW    0xFFD60A   /* systemYellow —— 只用于"01"索引与录制态 */
 #define K_GREEN     0x34C759   /* systemGreen —— iOS 开关的"开" */
@@ -107,6 +107,10 @@ void k_group(lv_obj_t *p, int x, int y, const char *txt);
 /* 读数块：上方小标签，下方大数字；返回数字 label（单位另起一行小字） */
 lv_obj_t *k_readout(lv_obj_t *p, int x, int y, int w, const char *label,
                     const char *unit);
+/* 大数字 + 紧跟其后的单位（flex 行，单位永远贴着数字右侧、垂直居中，
+ * 数字变宽变窄单位自动跟随 —— 代替手摆 x 偏移造成的重叠/悬空） */
+lv_obj_t *k_val_unit(lv_obj_t *p, int x, int y, int num_px, const char *unit,
+                     uint32_t num_color);
 /* 标签-数值行（系统信息那种） */
 void k_kv(lv_obj_t *p, int y, int w, const char *key, const char *val, uint32_t val_color);
 /* 扁平按钮：1px 边框，按下变琥珀底黑字 */

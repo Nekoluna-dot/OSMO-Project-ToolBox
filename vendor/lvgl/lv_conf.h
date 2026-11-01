@@ -671,7 +671,9 @@
         /* 1: bitmap cache use the sbit cache, 0:bitmap cache use the image cache. */
         /* sbit cache:it is much more memory efficient for small bitmaps(font size < 256) */
         /* if font size >= 256, must be configured as image cache */
-        #define LV_FREETYPE_SBIT_CACHE 0
+        /* 缓存光栅化后的位图（sbit）而不是矢量轮廓：
+         * 轮廓模式下每个字每帧都要重新光栅化，位图模式下只光栅化一次 */
+        #define LV_FREETYPE_SBIT_CACHE 1
         /* Maximum number of opened FT_Face/FT_Size objects managed by this cache instance. */
         /* (0:use system defaults) */
         #define LV_FREETYPE_CACHE_FT_FACES 0

@@ -43,8 +43,11 @@ static const lv_font_t *fallback_for(int px)
 
 void ui_font_init(void)
 {
-    /* 3 个字族 × ~16 个字号 */
-    lv_freetype_init(8, 24, 1024 * 1024);
+    /* ★ faces/sizes 上限设 0（不限制）：这套 UI 用 5 个字面 × 十几种字号，
+     *   之前 (8, 24) 的槽位远不够用，FTC 会不停驱逐再重开字体文件 ——
+     *   CJK 大字体每次重开都要重新解析，这就是重绘卡顿的大头。
+     *   位图缓存给 4MB：CJK 34px 的字形一枚 ~1.4KB，够缓存整页不驱逐。 */
+    lv_freetype_init(0, 0, 4 * 1024 * 1024);
 }
 
 static const lv_font_t *load(int face, int px)

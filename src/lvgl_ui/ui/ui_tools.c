@@ -895,12 +895,12 @@ void ui_tools_init(void)
 
 void ui_show_tools(void)
 {
-    lv_scr_load_anim(scr_tools, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_tools);
 }
 
 static void back_to_tools(void)
 {
-    lv_scr_load_anim(scr_tools, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 240, 0, false);
+    lv_scr_load(scr_tools);
 }
 
 static void back_home_cb(lv_event_t *e)      { (void)e; ui_show_home(); }
@@ -909,29 +909,29 @@ static void back_to_tools_cb(lv_event_t *e)  { (void)e; back_to_tools(); }
 void ui_show_sysinfo(void)
 {
     load_sys();
-    lv_scr_load_anim(scr_sys, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_sys);
 }
 
 void ui_show_tasks(void)
 {
     load_tasks();
-    lv_scr_load_anim(scr_tasks, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_tasks);
 }
 
 void ui_show_cpu(void)
 {
     cpu_read();
-    lv_scr_load_anim(scr_cpu, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_cpu);
 }
 
 void ui_show_temp(void)
 {
     temp_read();
-    lv_scr_load_anim(scr_temp, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_temp);
 }
 
 void ui_show_charge(void)
 {
     chg_read();
-    lv_scr_load_anim(scr_chg, LV_SCR_LOAD_ANIM_MOVE_LEFT, 240, 0, false);
+    lv_scr_load(scr_chg);
 }

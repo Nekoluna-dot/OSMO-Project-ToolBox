@@ -262,8 +262,7 @@ static void build_data_panel(void)
     /* ---- 电量 / USB / 电流 ---- */
     y += 12;
     k_label(home_scr, "电量", k_font(K_FS_META), K_FAINT, DATA_X, y);
-    v_pct = k_label(home_scr, "—", k_num(K_FS_NUM_BIG), K_INK, DATA_X, y + 16);
-    k_label(home_scr, "%", k_font(K_FS_META), K_FAINT, DATA_X + 52, y + 34);
+    v_pct = k_val_unit(home_scr, DATA_X, y + 16, K_FS_NUM_BIG, "%", K_INK);
 
     k_label(home_scr, "USB", k_font(K_FS_META), K_FAINT, DATA_X + 130, y + 4);
     v_usb = k_label(home_scr, "—", k_font(K_FS_LABEL), K_INK2, DATA_X + 130, y + 22);
