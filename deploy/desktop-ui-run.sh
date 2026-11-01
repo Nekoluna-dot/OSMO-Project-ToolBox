@@ -14,6 +14,9 @@ if [ "$(tr -d '\r\n ' < "$SC/ui-kernel.cfg" 2>/dev/null)" = slint ] && [ -x "$SC
         cat "$FRONT_BL" > /tmp/front-bl-prev 2>/dev/null
         echo 0 > "$FRONT_BL" 2>/dev/null
     fi
+fi
+# QS is explicitly enabled at installation; it may be used with either UI.
+if [ -f "$SC/qs-enabled" ] && [ -x "$SC/qs-daemon" ]; then
     touch /tmp/storycam-rust-qs
     /bin/systemctl start qs.service >/tmp/qs-service.log 2>&1 &
 fi

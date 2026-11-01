@@ -41,7 +41,7 @@ adb -s 123456789ABCDEF shell "systemctl stop desktop-ui"
 
 ## 可选实验功能
 
-本地 Action-Desktop 的 Rust/Slint 桌面、QS 长按菜单和 Chrome 持久化会话作为可选功能提供；默认仍使用 LVGL，Rust 与 LVGL 可安装共存但不能同时运行。安装、切换、回退与限制见 [实验性 Rust 桌面说明](docs/experimental-rust.md)。
+本地 Action-Desktop 的 Rust/Slint 桌面、QS 长按菜单和 Chrome 持久化会话作为可选功能提供；默认仍使用 LVGL，Rust 与 LVGL 可安装共存但不能同时运行。使用 `scripts/build-rust.ps1`、`scripts/build-qs.ps1` 构建后，可在 `deploy.ps1` 中分别指定 `-InstallRust`、`-InstallQs`、`-InstallBrowser`。安装、Chrome 来源、切换、回退与限制见 [实验性 Rust 桌面说明](docs/experimental-rust.md)。
 
 ## 文档
 

@@ -1,7 +1,7 @@
 ﻿# build-lvgl.ps1 — compile LVGL + the lvgl_ui app for aarch64-linux (zig).
 $ErrorActionPreference = "Stop"
 $ROOT = Split-Path -Parent $PSScriptRoot
-$ZIG  = "$ROOT\tools\zig-x86_64-windows-0.16.0\zig.exe"
+$ZIG = if ($env:ZIG) { $env:ZIG } else { "$ROOT\tools\zig-windows-x86_64-0.13.0\zig.exe" }
 
 # zig defaults to %LOCALAPPDATA%\zig, which is not always writable; keep the
 # caches inside the checkout unless the caller already picked a location.

@@ -1,5 +1,23 @@
 slint::include_modules!();
 
+// Event numbers vary between the two known rear-panel controllers and boots.
+// Never fall back to the front fts_ts panel; an explicit override remains available.
+fn rear_touch_device() -> Option<String> {
+    if let Ok(path) = std::env::var("STORYCAM_TOUCH_DEV") {
+        if !path.is_empty() { return Some(path); }
+    }
+    let devices = std::fs::read_to_string("/proc/bus/input/devices").ok()?;
+    for block in devices.split("\n\n") {
+        if !block.lines().any(|line| line == "N: Name=\"fts_ts_3269\"" || line == "N: Name=\"cyttsp5_mt\"") { continue; }
+        for handlers in block.lines().filter_map(|line| line.strip_prefix("H: Handlers=")) {
+            if let Some(event) = handlers.split_whitespace().find(|part| part.strip_prefix("event").map_or(false, |n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))) {
+                return Some(format!("/dev/input/{}", event));
+            }
+        }
+    }
+    None
+}
+
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -1058,15 +1076,13 @@ fn main() {
     let _fullscreen = std::env::var("STORYCAM_FS").ok().map(|_| ());
 
     // Raw touchscreen input: the DJI weston advertises no input seat (the DJI
-    // GUI reads raw devices itself), so read /dev/input/event8 directly and
+    // GUI reads raw devices itself), so discover the rear touchscreen and
     // dispatch Slint pointer events.  Panel is 400x712 portrait; the display
     // is rotated 270 degrees, so logical = (py, 400 - px).
     {
         let weak = ui.as_weak();
         std::thread::spawn(move || {
             use std::io::{Read, Write};
-            let dev = std::env::var("STORYCAM_TOUCH_DEV")
-                .unwrap_or_else(|_| "/dev/input/event8".to_string());
             let logf = std::env::var("STORYCAM_TOUCH_LOG").ok();
             let mut slot: i32 = 0;
             let mut xs = [0i32; 8];
@@ -1075,6 +1091,9 @@ fn main() {
             let mut down = false;
             let mut last = (0f32, 0f32);
             loop {
+                let Some(dev) = rear_touch_device() else {
+                    std::thread::sleep(Duration::from_secs(1)); continue;
+                };
                 let mut f = match std::fs::File::open(&dev) {
                     Ok(f) => f,
                     Err(_) => { std::thread::sleep(Duration::from_secs(1)); continue; }
@@ -1170,7 +1189,10 @@ fn main() {
                     std::thread::sleep(Duration::from_millis(200));
                     continue;
                 }
-                match std::fs::File::open("/dev/input/event8") {
+                let Some(dev) = rear_touch_device() else {
+                    std::thread::sleep(Duration::from_secs(1)); continue;
+                };
+                match std::fs::File::open(dev) {
                     Ok(mut f) => {
                         let mut buf = [0u8; 24];
                         loop {
