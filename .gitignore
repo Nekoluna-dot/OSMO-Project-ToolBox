@@ -6,3 +6,6 @@ build/
 release/
 *.bmp
 *.zip
+
+# 工具链（169MB，按需下载：scripts/get-toolchain.ps1）
+tools/zig-*/
