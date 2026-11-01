@@ -28,6 +28,8 @@ adb -s 123456789ABCDEF shell "systemctl stop desktop-ui"
 | 目录 | 内容 |
 |---|---|
 | `src/lvgl_ui/` | 桌面 UI 源码（入口 `main.c`、Wayland 平台层 `lvgl_port.c`、逻辑层 `logic/`、界面 `ui/`、UI 库 `ui/kit/`） |
+| `src/secondary_display/` | 副屏共用状态机和只读 Wayland 输出探针；副屏界面及设置尚未接入 |
+| `experimental/slint-desktop/` | 实验性 Rust/Slint 桌面、QS 源码及构建支持 |
 | `src/desktop_ui.c` | 旧版单文件桌面（保留参考，不参与编译） |
 | `reccam/` | 独立录像 UI（`rec_cam.c`） |
 | `device/` | 设备端脚本：kiosk 进出、录像管线、WiFi、热点、屏幕/背光、剪贴板、系统信息… |
