@@ -59,9 +59,19 @@ if [ -f "$PROFILE/Default/Preferences" ]; then
 fi
 export HOME=/tmp
 export LD_LIBRARY_PATH=/mnt/media_rw/emulated/StoryCam/chrome-libs:/mnt/media_rw/emulated/StoryCam/chrome-libs-full
-export PULSE_SERVER=unix:/run/user/root/pulse/native
+# PulseAudio runs as a system daemon here; its socket is the legacy
+# /var/run/pulse/native, not the XDG per-user path. Point Chrome (and the
+# volume helper below) at the real socket so audio is not "connection refused".
+PULSE_SOCK=""
+for S in /var/run/pulse/native /run/user/root/pulse/native; do
+  [ -S "$S" ] && { PULSE_SOCK="unix:$S"; break; }
+done
+if [ -n "$PULSE_SOCK" ]; then export PULSE_SERVER="$PULSE_SOCK"; fi
 # apply the desktop's saved volume before Chrome can grab the sink
-sh /mnt/media_rw/emulated/StoryCam/volume.sh get >/dev/null 2>&1
+SAVED=$(sed -n 's/^volume=\([0-9][0-9]*\)$/\1/p' /mnt/media_rw/emulated/StoryCam/desktop-settings.cfg 2>/dev/null)
+if [ -n "$SAVED" ]; then
+  sh /mnt/media_rw/emulated/StoryCam/volume.sh set "$SAVED" >/dev/null 2>&1
+fi
 WAYLAND_DISPLAY=$APP_DISPLAY nohup /mnt/media_rw/emulated/StoryCam/chrome/chrome \
   $OSK_KIOSK --ozone-platform=wayland --no-sandbox --no-first-run --disable-dev-shm-usage \
   --disable-gpu --in-process-gpu --disable-gpu-sandbox \
