@@ -1,0 +1,15 @@
+[Unit]
+Description=StoryDesk application image
+After=sdexec.service
+RequiresMountsFor=/mnt/media_rw/emulated
+ConditionPathExists=/mnt/media_rw/emulated/StoryCam/storydesk-apps.ext4
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /mnt/media_rw/emulated/StoryCam/storydesk-storage.sh mount
+ExecStop=/bin/sh /mnt/media_rw/emulated/StoryCam/storydesk-storage.sh unmount
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

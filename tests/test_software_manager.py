@@ -57,6 +57,13 @@ class SoftwareManagerTests(unittest.TestCase):
         with self.assertRaises(sm.PackageError):
             sm.install(self.archive)
 
+    def test_missing_image_refuses_default_root(self):
+        sm.ROOT = sm.DEFAULT_ROOT
+        with patch.object(sm.subprocess, 'run') as run:
+            run.return_value.returncode = 1
+            with self.assertRaises(sm.PackageError):
+                sm.ensure_storage()
+
     def test_low_space_does_not_extract(self):
         self.make_zip()
         with patch.object(sm.shutil, 'disk_usage', return_value=type('Usage', (), {'free': 1})()):

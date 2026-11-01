@@ -16,7 +16,8 @@ import sys
 import tempfile
 import zipfile
 
-ROOT = Path(os.environ.get('STORYDESK_APP_ROOT', '/data/storydesk/apps'))
+DEFAULT_ROOT = Path('/data/storydesk/apps')
+ROOT = Path(os.environ.get('STORYDESK_APP_ROOT', str(DEFAULT_ROOT)))
 ID = re.compile(r'^[a-z0-9][a-z0-9_-]{0,47}$')
 MAX_FILES = 4096
 MAX_BYTES = 512 * 1024 * 1024
@@ -83,7 +84,18 @@ def inspect(z):
     return infos, total, manifest
 
 
+def ensure_storage():
+    # Never silently install into the tiny /data overlay if the SD image failed
+    # to mount. Explicit alternate roots are useful for isolated testing.
+    if ROOT == DEFAULT_ROOT:
+        status = subprocess.run(['/bin/sh', '/mnt/media_rw/emulated/StoryCam/storydesk-storage.sh', 'status'],
+                                check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if status.returncode:
+            raise PackageError('StoryDesk storage image is not mounted')
+
+
 def install(archive):
+    ensure_storage()
     ROOT.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive) as z:
         infos, total, manifest = inspect(z)
@@ -113,6 +125,7 @@ def install(archive):
 
 
 def package(app_id):
+    ensure_storage()
     validate_id(app_id)
     path = ROOT / app_id
     if path.is_symlink() or not path.is_dir():
@@ -124,6 +137,7 @@ def package(app_id):
 
 
 def list_packages():
+    ensure_storage()
     result = []
     if not ROOT.exists():
         return result
