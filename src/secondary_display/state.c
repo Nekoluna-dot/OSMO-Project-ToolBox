@@ -36,13 +36,18 @@ void secondary_primary(struct secondary_state *s, int awake, uint64_t now_ms)
 {
     int was_awake = s->primary_awake;
     s->primary_awake = !!awake;
-    if (!s->primary_awake) s->lit = 0;
-    else if (!was_awake) wake_if_allowed(s, now_ms);
+    if (!s->primary_awake && was_awake) s->lit = 0;
+    else if (s->primary_awake && !was_awake) wake_if_allowed(s, now_ms);
 }
 
 void secondary_touch(struct secondary_state *s, uint64_t now_ms)
 {
-    wake_if_allowed(s, now_ms);
+    /* A deliberate touch can wake only the secondary even when QS turned the
+     * primary off. Subsequent polling of the unchanged primary must not undo it. */
+    if (s->enabled && !s->covered) {
+        s->lit = 1;
+        s->last_activity_ms = now_ms;
+    }
 }
 
 void secondary_cover(struct secondary_state *s, int covered, uint64_t now_ms)
@@ -55,7 +60,7 @@ void secondary_cover(struct secondary_state *s, int covered, uint64_t now_ms)
 
 void secondary_tick(struct secondary_state *s, uint64_t now_ms)
 {
-    if (!s->enabled || !s->primary_awake || s->covered) {
+    if (!s->enabled || s->covered) {
         s->lit = 0;
         return;
     }

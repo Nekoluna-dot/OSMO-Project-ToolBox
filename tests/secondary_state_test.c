@@ -24,16 +24,21 @@ int main(void)
     secondary_primary(&s, 0, 47100);
     assert(!s.lit);
     secondary_touch(&s, 47200);
-    assert(!s.lit); /* QS off cannot be overridden by the secondary touch */
-    secondary_primary(&s, 1, 47300);
+    assert(s.lit); /* small screen wakes independently while primary is off */
+    secondary_primary(&s, 0, 48000); /* repeated polling must not turn it off */
+    secondary_tick(&s, 62199);
     assert(s.lit);
-    secondary_cover(&s, 1, 47400);
-    assert(!s.lit);
-    secondary_touch(&s, 47500);
-    assert(!s.lit);
-    secondary_cover(&s, 0, 47600);
+    secondary_tick(&s, 62200);
+    assert(!s.lit); /* independent wake still times out */
+    secondary_primary(&s, 1, 62300);
     assert(s.lit);
-    secondary_configure(&s, 1, 0, 47700);
+    secondary_cover(&s, 1, 62400);
+    assert(!s.lit);
+    secondary_touch(&s, 62500);
+    assert(!s.lit);
+    secondary_cover(&s, 0, 62600);
+    assert(s.lit);
+    secondary_configure(&s, 1, 0, 62700);
     secondary_tick(&s, 99999999);
     assert(s.lit); /* zero timeout means never */
     secondary_configure(&s, 0, 0, 99999999);

@@ -28,12 +28,18 @@ static struct wl_compositor *compositor;
 static struct wl_shm *shm;
 static struct xdg_wm_base *wm;
 static struct wl_output *outputs[16], *secondary;
-static int widths[16], heights[16], count, configured, busy;
+static int widths[16], heights[16], count, configured;
 static struct wl_surface *surface;
 static struct xdg_surface *xs;
 static struct xdg_toplevel *top;
-static struct wl_buffer *buffer;
-static uint32_t *pixels;
+#define NBUF 2
+static struct wl_buffer *buffers[NBUF];
+static uint32_t *pixel_areas[NBUF];
+static int busy[NBUF];
+static uint32_t *fb; /* current draw target used by rect/text */
+static int last_lit = -1;
+static int drawn_hour, drawn_min;
+static unsigned frames;
 static FT_Library ft;
 static FT_Face face;
 static volatile sig_atomic_t running = 1;
@@ -64,7 +70,7 @@ static const struct xdg_surface_listener xs_listener = {xs_config};
 static void top_config(void *d,struct xdg_toplevel *t,int32_t w,int32_t h,struct wl_array *a) { (void)d;(void)t;(void)a; fprintf(stderr,"secondary: configure %dx%d\n",w,h); }
 static void top_close(void *d,struct xdg_toplevel *t) { (void)d;(void)t;running=0; }
 static const struct xdg_toplevel_listener top_listener = {top_config,top_close,NULL,NULL};
-static void released(void *d,struct wl_buffer *b) { (void)d;(void)b;busy=0; }
+static void released(void *d,struct wl_buffer *b) { (void)b; busy[(int)(intptr_t)d]=0; }
 static const struct wl_buffer_listener buffer_listener = {released};
 static void surface_enter(void *d, struct wl_surface *s, struct wl_output *o) { (void)d; (void)s; fprintf(stderr,"secondary: surface entered %s output\n",o==secondary?"target":"other"); }
 static void surface_leave(void *d, struct wl_surface *s, struct wl_output *o) { (void)d; (void)s; (void)o; }
@@ -90,7 +96,7 @@ static void backlight_paths(char *main_path,size_t main_size,char *sub_path,size
     snprintf(sub_path,sub_size,"/sys/class/backlight/%s/brightness",sub_name);
 }
 static void rect(int x,int y,int w,int h,uint32_t color)
-{ for(int yy=y; yy<y+h && yy<H; yy++) for(int xx=x;xx<x+w && xx<W;xx++) if(xx>=0 && yy>=0) pixels[yy*W+xx]=color; }
+{ for(int yy=y; yy<y+h && yy<H; yy++) for(int xx=x;xx<x+w && xx<W;xx++) if(xx>=0 && yy>=0) fb[yy*W+xx]=color; }
 static void rounded_rect(int x,int y,int w,int h,int radius,uint32_t color)
 {
     for(int yy=0;yy<h;yy++) for(int xx=0;xx<w;xx++) {
@@ -110,23 +116,25 @@ static void text(int x,int baseline,int size,uint32_t color,const char *s)
             int px=x+g->bitmap_left+(int)z, py=baseline-g->bitmap_top+(int)y;
             if(px<0||px>=W||py<0||py>=H) continue;
             unsigned a=g->bitmap.buffer[y*g->bitmap.pitch+z];
-            uint32_t old=pixels[py*W+px];
+            uint32_t old=fb[py*W+px];
             unsigned r=(((color>>16)&255)*a+((old>>16)&255)*(255-a))/255;
             unsigned gr=(((color>>8)&255)*a+((old>>8)&255)*(255-a))/255;
             unsigned b=((color&255)*a+(old&255)*(255-a))/255;
-            pixels[py*W+px]=(r<<16)|(gr<<8)|b;
+            fb[py*W+px]=(r<<16)|(gr<<8)|b;
         }
         x+=(int)(g->advance.x>>6);
     }
 }
-static void draw(int lit)
+static void draw(int lit, uint32_t *dst)
 {
-    memset(pixels,0,SIZE);
+    fb=dst;
+    memset(fb,0,SIZE);
     if (!lit) return;
     char kernel[16]={0}; FILE *f=fopen(SC "/ui-kernel.cfg","r"); if(f) { (void)fgets(kernel,sizeof kernel,f); fclose(f); }
     int slint=!strncmp(kernel,"slint",5);
     uint32_t accent=slint?0x78b5ff:0xdca44c;
     time_t now=time(NULL); struct tm t; localtime_r(&now,&t);
+    drawn_hour=t.tm_hour; drawn_min=t.tm_min;
     char b[64];
     if(slint) { rect(0,0,W,H,0x0c111b); rounded_rect(12,12,318,318,16,0x192331); }
     text(25,39,18,accent,"STORYCAM"); rect(25,52,292,2,slint?0x39495e:0x333333);
@@ -143,6 +151,22 @@ static void draw(int lit)
     text(188,282,26,0xf3f1ec,b);
     text(28,322,13,0x777777,"TOUCH TO WAKE");
 }
+static int render_and_commit(int lit)
+{
+    for (int i = 0; i < NBUF; i++) {
+        if (busy[i]) continue;
+        draw(lit, pixel_areas[i]);
+        wl_surface_attach(surface, buffers[i], 0, 0);
+        wl_surface_damage(surface, 0, 0, W, H);
+        wl_surface_commit(surface);
+        wl_display_flush(display);
+        busy[i] = 1;
+        last_lit = lit;
+        if (++frames % 60 == 0) fprintf(stderr, "secondary: frame=%u lit=%d drawn=%02d:%02d\n", frames, lit, drawn_hour, drawn_min);
+        return 1;
+    }
+    return 0;
+}
 static int find_touch(void)
 {
     char path[64],name[256];
@@ -158,9 +182,12 @@ int main(void)
     for(int i=0;i<count;i++) if(widths[i]==W && heights[i]==H) { if(secondary) { fprintf(stderr,"secondary: ambiguous outputs\n"); return 1; } secondary=outputs[i]; }
     if(!secondary||!compositor||!shm||!wm) { fprintf(stderr,"secondary: missing output or wayland interfaces\n"); return 1; }
     if(FT_Init_FreeType(&ft) || FT_New_Face(ft,SC "/fonts/Inter.ttf",0,&face)) { fprintf(stderr,"secondary: font unavailable\n"); return 1; }
-    int fd=memfd_create("secondary-frame",MFD_CLOEXEC); if(fd<0||ftruncate(fd,SIZE)<0) return 1;
-    pixels=mmap(NULL,SIZE,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0); if(pixels==MAP_FAILED) return 1;
-    struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,SIZE); buffer=wl_shm_pool_create_buffer(pool,0,W,H,W*4,WL_SHM_FORMAT_XRGB8888); wl_shm_pool_destroy(pool); close(fd); wl_buffer_add_listener(buffer,&buffer_listener,NULL);
+    for (int i = 0; i < NBUF; i++) {
+        int fd=memfd_create("secondary-frame",MFD_CLOEXEC); if(fd<0||ftruncate(fd,SIZE)<0) return 1;
+        pixel_areas[i]=mmap(NULL,SIZE,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0); if(pixel_areas[i]==MAP_FAILED) return 1;
+        struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,SIZE); buffers[i]=wl_shm_pool_create_buffer(pool,0,W,H,W*4,WL_SHM_FORMAT_XRGB8888); wl_shm_pool_destroy(pool); close(fd);
+        wl_buffer_add_listener(buffers[i],&buffer_listener,(void *)(intptr_t)i);
+    }
     xdg_wm_base_add_listener(wm,&wm_listener,NULL);
     surface=wl_compositor_create_surface(compositor); wl_surface_add_listener(surface,&surface_listener,NULL); xs=xdg_wm_base_get_xdg_surface(wm,surface); xdg_surface_add_listener(xs,&xs_listener,NULL);
     top=xdg_surface_get_toplevel(xs); xdg_toplevel_add_listener(top,&top_listener,NULL); xdg_toplevel_set_title(top,"StoryCam secondary"); xdg_toplevel_set_fullscreen(top,secondary); wl_surface_commit(surface);
@@ -180,7 +207,7 @@ int main(void)
     int hardware_lit=-1;
     int main_on=read_int(main_bl,1)>0;
     struct secondary_state state; secondary_init(&state,cfg.enabled,(unsigned)cfg.timeout,main_on,ms());
-    int touch=find_touch(); uint64_t next=0, retry=0; int last_lit=-1;
+    int touch=find_touch(); uint64_t next=0, retry=0;
     fprintf(stderr,"secondary: ready %dx%d\n",W,H);
     while(running) {
         uint64_t now=ms();
@@ -189,7 +216,7 @@ int main(void)
             if(fresh.enabled!=cfg.enabled || fresh.timeout!=cfg.timeout) { cfg=fresh; secondary_configure(&state,cfg.enabled,(unsigned)cfg.timeout,now); }
             secondary_primary(&state,read_int(main_bl,1)>0,now);
             secondary_tick(&state,now); next=now+1000;
-            if(!busy && configured) { draw(state.lit); wl_surface_attach(surface,buffer,0,0); wl_surface_damage(surface,0,0,W,H); wl_surface_commit(surface); wl_display_flush(display); busy=1; last_lit=state.lit; }
+            if(configured) render_and_commit(state.lit);
         }
         if(state.lit!=hardware_lit) {
             /* sysfs only: never send dangerous DCS commands. The panel may
@@ -198,7 +225,7 @@ int main(void)
             fprintf(stderr,"secondary: lit=%d enabled=%d primary=%d timeout=%u\n",state.lit,state.enabled,state.primary_awake,state.timeout_seconds);
             hardware_lit=state.lit;
         }
-        if(state.lit!=last_lit && !busy && configured) { draw(state.lit); wl_surface_attach(surface,buffer,0,0); wl_surface_damage(surface,0,0,W,H); wl_surface_commit(surface); wl_display_flush(display); busy=1; last_lit=state.lit; }
+        if(state.lit!=last_lit && configured) render_and_commit(state.lit);
         if(touch<0 && now>=retry) { touch=find_touch(); retry=now+3000; }
         struct pollfd p[2]={{wl_display_get_fd(display),POLLIN,0},{touch,POLLIN,0}};
         int rc=poll(p,2,100); if(rc<0 && errno!=EINTR) break;
@@ -209,5 +236,7 @@ int main(void)
     }
     if(touch>=0) close(touch);
     if(sub_bl[0] && saved_sub>=0) (void)write_int(sub_bl,saved_sub);
-    xdg_toplevel_destroy(top); xdg_surface_destroy(xs); wl_surface_destroy(surface); wl_buffer_destroy(buffer); wl_display_flush(display); wl_display_disconnect(display); FT_Done_Face(face); FT_Done_FreeType(ft); munmap(pixels,SIZE); return 0;
+    xdg_toplevel_destroy(top); xdg_surface_destroy(xs); wl_surface_destroy(surface);
+    for (int i = 0; i < NBUF; i++) { wl_buffer_destroy(buffers[i]); munmap(pixel_areas[i], SIZE); }
+    wl_display_flush(display); wl_display_disconnect(display); FT_Done_Face(face); FT_Done_FreeType(ft); return 0;
 }
