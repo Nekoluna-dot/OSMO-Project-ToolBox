@@ -219,6 +219,10 @@ component SettingsPage inherits Rectangle {
     in property <int> dpi-val;
     in property <int> style-val;
     in property <int> kernel-val;
+    in property <bool> secondary-enabled;
+    in property <int> secondary-timeout;
+    callback secondary-toggle(bool);
+    callback secondary-cycle();
     callback back();
     callback set-brightness(float);
     callback set-volume(float);
@@ -233,7 +237,7 @@ component SettingsPage inherits Rectangle {
         fl := Flickable {
             interactive: true;
             viewport-width: self.width;
-            viewport-height: 930px * Theme.s;
+            viewport-height: 1040px * Theme.s;
             col := VerticalLayout {
                 width: fl.viewport-width; spacing: 8px * Theme.s;
                 Card { height: 56px * Theme.s;
@@ -280,6 +284,13 @@ component SettingsPage inherits Rectangle {
                             Seg { text: "Slint"; on: root.kernel-val == 1; clicked => { root.set-kernel(1); } }
                         }
                     }
+                }
+                Dim { text: "背屏选项"; height: 22px * Theme.s; }
+                Card { height: 46px * Theme.s;
+                    SwitchRow { label: "使用背屏"; checked: root.secondary-enabled; toggled(v) => { root.secondary-toggle(v); } }
+                }
+                Card { height: 46px * Theme.s;
+                    NavRow { label: "背屏自动熄灭"; value: root.secondary-timeout == 0 ? "永不" : (root.secondary-timeout + " 秒"); clicked => { root.secondary-cycle(); } }
                 }
                 Card { height: 46px * Theme.s;
                     NavRow { label: "📶  无线网络"; clicked => { root.open(6); } }
@@ -932,6 +943,8 @@ export component AppWindow inherits Window {
     in-out property <float> brightness: 0.55;
     in-out property <float> volume: 0.5;
     in-out property <bool> autoscreen: false;
+    in-out property <bool> secondary-enabled: false;
+    in-out property <int> secondary-timeout: 30;
 
     in-out property <string> file-path: "/mnt/media_rw/emulated/DCIM";
     in-out property <[FileItem]> files: [];
@@ -1003,6 +1016,8 @@ export component AppWindow inherits Window {
     callback set-brightness(float);
     callback set-volume(float);
     callback set-autoscreen(bool);
+    callback secondary-toggle(bool);
+    callback secondary-cycle();
     callback set-dpi(int);
     callback set-style(int);
     callback open-file(string);
@@ -1056,6 +1071,9 @@ export component AppWindow inherits Window {
             brightness: root.brightness; volume: root.volume;
             autoscreen: root.autoscreen; dpi-val: root.dpi; style-val: root.style;
             kernel-val: root.kernel;
+            secondary-enabled: root.secondary-enabled; secondary-timeout: root.secondary-timeout;
+            secondary-toggle(v) => { root.secondary-toggle(v); }
+            secondary-cycle => { root.secondary-cycle(); }
             back => { root.back(); }
             set-brightness(v) => { root.set-brightness(v); }
             set-volume(v) => { root.set-volume(v); }

@@ -16,6 +16,7 @@ New-Item -ItemType Directory -Force -Path $env:ZIG_GLOBAL_CACHE_DIR, $env:ZIG_LO
 $srcs = @()
 $srcs += (Get-ChildItem "$ROOT\vendor\lvgl\src" -Recurse -Filter *.c | ForEach-Object { $_.FullName })
 $srcs += (Get-ChildItem "$ROOT\src\lvgl_ui" -Recurse -Filter *.c | ForEach-Object { $_.FullName })
+$srcs += "$ROOT\src\secondary_display\config.c"
 $srcs += "$ROOT\tools\xdg_shell_min.c"
 $srcs += "$ROOT\sysroot\lib\libwayland-client.so.0.20.0"
 $srcs += "$ROOT\sysroot\lib\libfreetype.so.6.18.1"

@@ -1,0 +1,15 @@
+[Unit]
+Description=StoryCam 342x342 secondary display
+After=desktop-ui.service init_display.service
+PartOf=desktop-ui.service
+
+[Service]
+Type=simple
+Environment=XDG_RUNTIME_DIR=/run/user/root
+Environment=WAYLAND_DISPLAY=wayland-1
+Environment=HOME=/tmp
+ExecStart=/mnt/media_rw/emulated/StoryCam/secondary-ui
+Restart=on-failure
+RestartSec=3
+User=root
+Group=root

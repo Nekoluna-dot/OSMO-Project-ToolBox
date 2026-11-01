@@ -34,6 +34,7 @@ const CFG: &str = "/mnt/media_rw/emulated/StoryCam/desktop-settings.cfg";
 // Slint-only settings live in their own file: the LVGL UI rewrites
 // desktop-settings.cfg and drops keys it doesn't know.
 const SCUI_CFG: &str = "/mnt/media_rw/emulated/StoryCam/storycam-ui.cfg";
+const SECONDARY_CFG: &str = "/mnt/media_rw/emulated/StoryCam/secondary-display.cfg";
 const RDP_CFG: &str = "/mnt/media_rw/emulated/StoryCam/rdp.cfg";
 const DCIM: &str = "/mnt/media_rw/emulated/DCIM";
 const SD: &str = "/mnt/media_rw/emulated";
@@ -84,6 +85,22 @@ fn scui_set(key: &str, value: &str) {
 }
 fn scui_get(key: &str, def: &str) -> String {
     read_kv(SCUI_CFG).get(key).cloned().unwrap_or_else(|| def.to_string())
+}
+
+fn secondary_config() -> (bool, i32) {
+    let config = read_kv(SECONDARY_CFG);
+    let enabled = config.get("enabled").map(|v| v == "1").unwrap_or(false);
+    let timeout = config.get("timeout").and_then(|v| v.parse::<i32>().ok()).filter(|v| (0..=3600).contains(v)).unwrap_or(30);
+    (enabled, timeout)
+}
+fn secondary_save(enabled: bool, timeout: i32) -> std::io::Result<()> {
+    let temp = format!("{}.tmp.{}", SECONDARY_CFG, std::process::id());
+    std::fs::write(&temp, format!("enabled={}\ntimeout={}\n", i32::from(enabled), timeout))?;
+    std::fs::rename(&temp, SECONDARY_CFG)
+}
+fn secondary_refresh(ui: &AppWindow) {
+    let (enabled, timeout) = secondary_config();
+    ui.set_secondary_enabled(enabled); ui.set_secondary_timeout(timeout);
 }
 
 // ── shell ───────────────────────────────────────────────────────────────────
@@ -616,6 +633,7 @@ fn main() {
     ui.set_brightness(bright);
     ui.set_volume(vol);
     ui.set_autoscreen(autoscreen);
+    secondary_refresh(&ui);
     ui.set_dpi(dpi);
     ui.set_style(theme);
     ui.set_kernel(kernel);
@@ -641,6 +659,7 @@ fn main() {
         ui.on_open_app(move |id| {
             let ui = match uiw.upgrade() { Some(u) => u, None => return };
             match id {
+                1 => { secondary_refresh(&ui); ui.set_screen(1); }
                 2 => { let d = ui.get_file_path().to_string(); list_dir(&ui, &d); ui.set_screen(2); }
                 6 => { refresh_wifi_status(&ui); load_wifi_saved(&ui); ui.set_screen(6); }
                 7 => { load_sysinfo(&ui); ui.set_screen(7); }
@@ -676,6 +695,28 @@ fn main() {
         ui.on_set_autoscreen(move |b| {
             cfg_set("autoscreen", if b { "1" } else { "0" });
             if let Some(ui) = uiw.upgrade() { ui.set_autoscreen(b); }
+        });
+    }
+    {
+        let uiw = ui.as_weak();
+        ui.on_secondary_toggle(move |value| {
+            if let Some(ui) = uiw.upgrade() {
+                let (_, timeout) = secondary_config();
+                if let Err(e) = secondary_save(value, timeout) { eprintln!("secondary settings: {e}"); }
+                secondary_refresh(&ui);
+            }
+        });
+    }
+    {
+        let uiw = ui.as_weak();
+        ui.on_secondary_cycle(move || {
+            if let Some(ui) = uiw.upgrade() {
+                let (enabled, timeout) = secondary_config();
+                let choices = [0, 15, 30, 60, 300];
+                let next = choices.iter().position(|v| *v == timeout).map(|i| choices[(i + 1) % choices.len()]).unwrap_or(0);
+                if let Err(e) = secondary_save(enabled, next) { eprintln!("secondary settings: {e}"); }
+                secondary_refresh(&ui);
+            }
         });
     }
     {

@@ -54,7 +54,7 @@ $devs = & $ADB devices 2>&1 | Select-String "$Serial\s+device"
 if (-not $devs) { throw "设备 $Serial 未连接（adb devices 检查一下）" }
 if ((Ab shell 'id -u') -ne '0') { throw 'root ADB required' }
 if ((Ab shell 'systemctl is-active desktop-ui || true') -eq 'active') { throw 'Stop desktop-ui and back up existing files before deployment.' }
-foreach ($f in @('lvgl-ui','rec-cam')) {
+foreach ($f in @('lvgl-ui','rec-cam','secondary-ui')) {
     if (-not (Test-Path "$ROOT\dist\$f")) { throw "Missing dist\${f}: build before deployment" }
 }
 if ($InstallRust -and -not (Test-Path "$ROOT\dist\storycam-ui")) { throw 'Run scripts\build-rust.ps1 first' }
@@ -76,6 +76,7 @@ Ab shell "mkdir -p $SC/bin $SC/fonts"
 Write-Host "-- 二进制"
 Ab push "$ROOT\dist\lvgl-ui"  "$SC/lvgl-ui"
 Ab push "$ROOT\dist\rec-cam"  "$SC/rec-cam"
+Ab push "$ROOT\dist\secondary-ui" "$SC/secondary-ui"
 
 # ---- 2) 桌面启动器 + kiosk 基础设施 ----
 Write-Host "-- 启动器 / kiosk"
@@ -113,6 +114,7 @@ Ab push "$ROOT\device\reccam.service"  "/etc/systemd/system/reccam.service"
 Write-Host "-- systemd"
 Ab push "$ROOT\deploy\storycam-desktop.sh" "/data/storycam-desktop.sh"
 Ab push "$ROOT\deploy\desktop-ui.service"  "/etc/systemd/system/desktop-ui.service"
+Ab push "$ROOT\deploy\secondary-ui.service" "/etc/systemd/system/secondary-ui.service"
 Ab push "$ROOT\deploy\sdexec.service"      "/etc/systemd/system/sdexec.service"
 Ab push "$ROOT\deploy\sdexec.sh"           "/data/sdexec.sh"
 
@@ -127,7 +129,7 @@ $shList = @("$SC/bin/desktop-ui-run.sh","$SC/bin/reccam-run.sh","$SC/kiosk-enter
             "$SC/rec-start.sh","$SC/rec-stop.sh","$SC/rec-shot.sh","$SC/rec-preview.sh",
             "$SC/wifitx.sh",
             "/data/reccam-start.sh","/data/storycam-desktop.sh","/data/sdexec.sh") -join " "
-$binList = @("$SC/lvgl-ui","$SC/rec-cam","$SC/bin/desktop-ui-run.sh","$SC/bin/reccam-run.sh",
+$binList = @("$SC/lvgl-ui","$SC/rec-cam","$SC/secondary-ui","$SC/bin/desktop-ui-run.sh","$SC/bin/reccam-run.sh",
              "$SC/kiosk-enter.sh","$SC/kiosk-exit.sh","$SC/logs.sh","$SC/startweston.sh",
              "$SC/wifi-scan.sh","$SC/wifi-connect.sh","$SC/wifi-status.sh","$SC/wifi-off.sh",
              "$SC/sysinfo.sh","$SC/tasks.sh","$SC/volume.sh","$SC/ai-chat.sh",
@@ -137,7 +139,7 @@ $binList = @("$SC/lvgl-ui","$SC/rec-cam","$SC/bin/desktop-ui-run.sh","$SC/bin/re
              "$SC/wifitx.sh",
              "/data/reccam-start.sh","/data/storycam-desktop.sh","/data/sdexec.sh") -join " "
 
-Ab shell "mount -o remount,exec $SC 2>/dev/null; sed -i 's/\r$//' $shList 2>/dev/null; chmod 755 $binList 2>/dev/null; chmod 644 /etc/systemd/system/desktop-ui.service /etc/systemd/system/reccam.service /etc/systemd/system/sdexec.service 2>/dev/null; systemctl daemon-reload; echo DONE"
+Ab shell "mount -o remount,exec $SC 2>/dev/null; sed -i 's/\r$//' $shList 2>/dev/null; chmod 755 $binList 2>/dev/null; chmod 644 /etc/systemd/system/desktop-ui.service /etc/systemd/system/secondary-ui.service /etc/systemd/system/reccam.service /etc/systemd/system/sdexec.service 2>/dev/null; systemctl daemon-reload; echo DONE"
 
 # ---- 可选：Rust/QS/浏览器，不改变桌面选择或自动启动 ----
 if ($InstallRust -or $InstallQs -or $InstallBrowser) {

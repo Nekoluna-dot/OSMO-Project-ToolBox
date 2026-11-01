@@ -24,10 +24,11 @@ void secondary_configure(struct secondary_state *s, int enabled, unsigned timeou
                          uint64_t now_ms)
 {
     int was_enabled = s->enabled;
+    unsigned old_timeout = s->timeout_seconds;
     s->enabled = !!enabled;
     s->timeout_seconds = timeout_seconds;
     if (!s->enabled) s->lit = 0;
-    else if (!was_enabled) wake_if_allowed(s, now_ms);
+    else if (!was_enabled || old_timeout != timeout_seconds) wake_if_allowed(s, now_ms);
     secondary_tick(s, now_ms);
 }
 

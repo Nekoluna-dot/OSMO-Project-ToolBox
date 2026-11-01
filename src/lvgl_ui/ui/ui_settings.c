@@ -5,6 +5,7 @@
 #include "ui_font.h"
 #include "kit/kit.h"
 #include "ui_debug.h"
+#include "../../secondary_display/config.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -46,6 +47,7 @@ static lv_obj_t *scr_set, *scr_wifi, *scr_pw;
 static lv_obj_t *set_status;
 static lv_obj_t *ac_val;                /* 自动息屏 current value */
 static lv_obj_t *dbg_sw;                /* 调试信息开关 */
+static lv_obj_t *secondary_sw, *secondary_timeout_val;
 static lv_obj_t *vol_slider, *vol_val;  /* 音量 */
 static lv_obj_t *wifi_status, *scan_lbl, *wifi_hint;
 static lv_obj_t *br_slider, *br_val;
@@ -288,6 +290,37 @@ static void sw_paint(lv_obj_t *track, int on)
     lv_obj_align(k, on ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, on ? -3 : 3, 0);
 }
 
+static void secondary_refresh(void)
+{
+    struct secondary_config config;
+    secondary_config_read(SECONDARY_CONFIG_PATH, &config);
+    sw_paint(secondary_sw, config.enabled);
+    if (secondary_timeout_val) set_text(secondary_timeout_val, ac_text_of(config.timeout));
+}
+
+static void secondary_switch_cb(lv_event_t *e)
+{
+    (void)e;
+    struct secondary_config config;
+    secondary_config_read(SECONDARY_CONFIG_PATH, &config);
+    config.enabled = !config.enabled;
+    if (secondary_config_write(SECONDARY_CONFIG_PATH, &config) != 0) { ui_toast("背屏设置保存失败"); return; }
+    secondary_refresh();
+    ui_toast(config.enabled ? "背屏已开启" : "背屏已关闭");
+}
+
+static void secondary_timeout_cb(lv_event_t *e)
+{
+    (void)e;
+    struct secondary_config config;
+    secondary_config_read(SECONDARY_CONFIG_PATH, &config);
+    int next = 0;
+    for (int i = 0; i < 5; i++) if (AC_STEPS[i] == config.timeout) { next = AC_STEPS[(i + 1) % 5]; break; }
+    config.timeout = next;
+    if (secondary_config_write(SECONDARY_CONFIG_PATH, &config) != 0) { ui_toast("背屏设置保存失败"); return; }
+    secondary_refresh();
+}
+
 static void net_row_refresh(void)
 {
     if (!net_entry) return;
@@ -441,6 +474,22 @@ static void build_settings(void)
 
     y += 42 + 14;
 
+    /* ---------- 背屏选项（两套桌面共享独立配置） ---------- */
+    mk_group_label(body, y, "背屏选项");
+    y += 16;
+    struct secondary_config secondary_cfg;
+    secondary_config_read(SECONDARY_CONFIG_PATH, &secondary_cfg);
+    secondary_sw = mk_switch_row(body, y, w, "使用背屏", "小方屏 · 点击唤醒",
+                                 secondary_cfg.enabled, secondary_switch_cb, 1, NULL);
+    y += 54;
+    lv_obj_t *secondary_row = mk_plate(body, MARGIN, y, w, 42, 0);
+    lv_obj_add_flag(secondary_row, LV_OBJ_FLAG_CLICKABLE);
+    row_press_style(secondary_row);
+    lv_obj_add_event_cb(secondary_row, secondary_timeout_cb, LV_EVENT_CLICKED, NULL);
+    mk_label(secondary_row, "背屏自动熄灭", 16, C_TEXT, 18, y_lbl);
+    secondary_timeout_val = mk_label(secondary_row, ac_text_of(secondary_cfg.timeout), 13, 0xC9C5BF, w - 95, y_val);
+    y += 56;
+
     /* ---------- 开发 ---------- */
     mk_group_label(body, y, "开发");
     y += 16;
@@ -480,6 +529,7 @@ static void set_view(void)
     lv_slider_set_value(br_slider, logic_brightness_get(), LV_ANIM_OFF);
     br_update_label(logic_brightness_get());
     ac_update_label();
+    secondary_refresh();
     br_updating = 0;
 
     int vol = logic_volume_get();

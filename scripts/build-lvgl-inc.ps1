@@ -12,7 +12,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $ROOT = Split-Path -Parent $PSScriptRoot
-$ZIG  = "$ROOT\tools\zig-x86_64-windows-0.16.0\zig.exe"
+$ZIG = if ($env:ZIG) { $env:ZIG } else { "$ROOT\tools\zig-windows-x86_64-0.13.0\zig.exe" }
 
 if (-not $env:ZIG_GLOBAL_CACHE_DIR) { $env:ZIG_GLOBAL_CACHE_DIR = "$ROOT\.zig-cache\global" }
 if (-not $env:ZIG_LOCAL_CACHE_DIR)  { $env:ZIG_LOCAL_CACHE_DIR  = "$ROOT\.zig-cache\local" }
@@ -24,6 +24,7 @@ New-Item -ItemType Directory -Force -Path $env:ZIG_GLOBAL_CACHE_DIR, $env:ZIG_LO
 $srcs = @()
 $srcs += (Get-ChildItem "$ROOT\vendor\lvgl\src" -Recurse -Filter *.c | ForEach-Object { $_.FullName })
 $srcs += (Get-ChildItem "$ROOT\src\lvgl_ui" -Recurse -Filter *.c | ForEach-Object { $_.FullName })
+$srcs += "$ROOT\src\secondary_display\config.c"
 $srcs += "$ROOT\tools\xdg_shell_min.c"
 $srcs = $srcs | Sort-Object
 
@@ -40,7 +41,7 @@ $incs = @(
 $flags = @('cc','-target','aarch64-linux-gnu.2.35','-O2','-g') + $incs
 
 # 头文件最大修改时间：任何头变了就让所有 batch 失效（保守但正确）
-$hdrTime = Get-ChildItem "$ROOT\vendor\lvgl","$ROOT\src\lvgl_ui","$ROOT\tools" -Recurse -Include *.h -ErrorAction SilentlyContinue |
+$hdrTime = Get-ChildItem "$ROOT\vendor\lvgl","$ROOT\src\lvgl_ui","$ROOT\src\secondary_display","$ROOT\tools" -Recurse -Include *.h -ErrorAction SilentlyContinue |
            Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $hdrTime) { $hdrTime = Get-Date "1970-01-01" }
 

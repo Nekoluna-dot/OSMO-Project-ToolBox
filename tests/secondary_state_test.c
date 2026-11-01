@@ -15,21 +15,25 @@ int main(void)
     assert(s.lit);
     secondary_tick(&s, 31000);
     assert(!s.lit);
-    secondary_touch(&s, 32000);
-    assert(s.lit);
-    secondary_primary(&s, 0, 32100);
+    secondary_configure(&s, 1, 15, 31001);
+    assert(s.lit); /* changing the timeout wakes an enabled screen */
+    secondary_tick(&s, 46001);
     assert(!s.lit);
-    secondary_touch(&s, 32200);
+    secondary_touch(&s, 47000);
+    assert(s.lit);
+    secondary_primary(&s, 0, 47100);
+    assert(!s.lit);
+    secondary_touch(&s, 47200);
     assert(!s.lit); /* QS off cannot be overridden by the secondary touch */
-    secondary_primary(&s, 1, 32300);
+    secondary_primary(&s, 1, 47300);
     assert(s.lit);
-    secondary_cover(&s, 1, 32400);
+    secondary_cover(&s, 1, 47400);
     assert(!s.lit);
-    secondary_touch(&s, 32500);
+    secondary_touch(&s, 47500);
     assert(!s.lit);
-    secondary_cover(&s, 0, 32600);
+    secondary_cover(&s, 0, 47600);
     assert(s.lit);
-    secondary_configure(&s, 1, 0, 32700);
+    secondary_configure(&s, 1, 0, 47700);
     secondary_tick(&s, 99999999);
     assert(s.lit); /* zero timeout means never */
     secondary_configure(&s, 0, 0, 99999999);
