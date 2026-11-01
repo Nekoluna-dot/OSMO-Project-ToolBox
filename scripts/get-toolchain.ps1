@@ -1,18 +1,18 @@
-﻿# get-toolchain.ps1 - 下载/检查 zig 交叉编译器（0.16.0，Windows x64）
-#   zig.exe 有 169MB，超过 GitHub 单文件 100MB 限制，所以不进仓库，按需下载。
+﻿# get-toolchain.ps1 - 下载/检查 zig 交叉编译器（0.13.0，Windows x64）
+#   工具链不进仓库，按需下载。
 $ErrorActionPreference = "Stop"
 $ROOT = Split-Path -Parent $PSScriptRoot
 $TOOLS = Join-Path $ROOT "tools"
 
-$found = Get-ChildItem $TOOLS -Directory -Filter "zig-*" -ErrorAction SilentlyContinue |
-         Where-Object { Test-Path (Join-Path $_.FullName "zig.exe") } | Select-Object -First 1
+$found = Get-Item (Join-Path $TOOLS 'zig-windows-x86_64-0.13.0') -ErrorAction SilentlyContinue |
+         Where-Object { Test-Path (Join-Path $_.FullName 'zig.exe') }
 if ($found) {
     Write-Host "已存在: $($found.FullName)"
     & (Join-Path $found.FullName "zig.exe") version
     exit 0
 }
 
-$ver = "0.16.0"
+$ver = "0.13.0"
 $url = "https://ziglang.org/download/$ver/zig-windows-x86_64-$ver.zip"
 $zip = Join-Path $env:TEMP "zig-$ver.zip"
 Write-Host "下载 $url"

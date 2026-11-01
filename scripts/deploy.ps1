@@ -8,7 +8,11 @@
 #       必须用 -s 指定相机序列号，否则 adb 会报 "more than one device"。
 param(
     [string]$Adb    = "",
-    [string]$Serial = "123456789ABCDEF"
+    [string]$Serial = "123456789ABCDEF",
+    [switch]$InstallRust,
+    [switch]$InstallQs,
+    [switch]$InstallBrowser,
+    [string]$ChromeDir = ""
 )
 $ErrorActionPreference = "Stop"
 $ROOT = Split-Path -Parent $PSScriptRoot
@@ -29,13 +33,44 @@ if (-not $ADB -or -not (Test-Path $ADB)) {
     throw "adb.exe 未找到 —— 用 -Adb <路径> 或设置环境变量 ADB"
 }
 
-function Ab { & $ADB -s $Serial @args }
+function Ab {
+    if ($args[0] -eq 'shell') {
+        # Camera adbd may return a bogus shell-v2 status 255; use legacy shell
+        # and an explicit remote exit marker instead of ignoring failures.
+        $command = '(' + $args[1] + '); rc=$?; echo __STORYCAM_RC__$rc'
+        $out = @(& $ADB -s $Serial shell -x $command)
+        if ($LASTEXITCODE -ne 0 -or $out.Count -eq 0 -or $out[-1] -ne '__STORYCAM_RC__0') { throw "adb shell failed: $($args[1]) $out" }
+        if ($out.Count -gt 1) { $out[0..($out.Count - 2)] }
+    } else {
+        & $ADB -s $Serial @args
+        if ($LASTEXITCODE -ne 0) { throw "adb failed ($LASTEXITCODE): $args" }
+    }
+}
 
 Write-Host "== 部署到 Action 5 Pro =="
 Write-Host "   adb:    $ADB"
 Write-Host "   serial: $Serial"
 $devs = & $ADB devices 2>&1 | Select-String "$Serial\s+device"
 if (-not $devs) { throw "设备 $Serial 未连接（adb devices 检查一下）" }
+if ((Ab shell 'id -u') -ne '0') { throw 'root ADB required' }
+if ((Ab shell 'systemctl is-active desktop-ui || true') -eq 'active') { throw 'Stop desktop-ui and back up existing files before deployment.' }
+foreach ($f in @('lvgl-ui','rec-cam')) {
+    if (-not (Test-Path "$ROOT\dist\$f")) { throw "Missing dist\${f}: build before deployment" }
+}
+if ($InstallRust -and -not (Test-Path "$ROOT\dist\storycam-ui")) { throw 'Run scripts\build-rust.ps1 first' }
+if ($InstallQs -and -not (Test-Path "$ROOT\dist\qs-daemon")) { throw 'Run scripts\build-qs.ps1 first' }
+if ($InstallRust -or $InstallQs -or $InstallBrowser) {
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $python) { throw 'Python 3 is required for optional components' }
+}
+if ($InstallBrowser) {
+    if (-not $ChromeDir) { $ChromeDir = Join-Path (Split-Path -Parent $ROOT) 'Action-Desktop\payload\chrome' }
+    if (-not (Test-Path (Join-Path $ChromeDir 'chrome'))) {
+        $remoteChrome = Ab shell "test -x $SC/chrome/chrome && echo yes || true"
+        if ($remoteChrome -ne 'yes') { throw 'Chrome missing: provide -ChromeDir with an ARM64 Chrome distribution' }
+    }
+}
+Ab shell "mkdir -p $SC/bin $SC/fonts"
 
 # ---- 1) 二进制 ----
 Write-Host "-- 二进制"
@@ -103,6 +138,16 @@ $binList = @("$SC/lvgl-ui","$SC/rec-cam","$SC/bin/desktop-ui-run.sh","$SC/bin/re
              "/data/reccam-start.sh","/data/storycam-desktop.sh","/data/sdexec.sh") -join " "
 
 Ab shell "mount -o remount,exec $SC 2>/dev/null; sed -i 's/\r$//' $shList 2>/dev/null; chmod 755 $binList 2>/dev/null; chmod 644 /etc/systemd/system/desktop-ui.service /etc/systemd/system/reccam.service /etc/systemd/system/sdexec.service 2>/dev/null; systemctl daemon-reload; echo DONE"
+
+# ---- 可选：Rust/QS/浏览器，不改变桌面选择或自动启动 ----
+if ($InstallRust -or $InstallQs -or $InstallBrowser) {
+    $optional = @("$ROOT\scripts\install-experimental.py", '--adb', $ADB, '--serial', $Serial)
+    if ($InstallRust) { $optional += '--rust' }
+    if ($InstallQs) { $optional += '--qs' }
+    if ($InstallBrowser) { $optional += @('--browser', '--chrome', $ChromeDir) }
+    & $python.Source @optional
+    if ($LASTEXITCODE -ne 0) { throw "Optional installation failed ($LASTEXITCODE)" }
+}
 
 # ---- 7) 校验 ----
 Write-Host "== 校验 =="

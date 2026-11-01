@@ -1,7 +1,7 @@
 ﻿# build-reccam.ps1 — 编译独立的记录相机 app（rec-cam），复用桌面 app 的平台层。
 $ErrorActionPreference = "Stop"
 $ROOT = Split-Path -Parent $PSScriptRoot
-$ZIG  = "$ROOT\tools\zig-x86_64-windows-0.16.0\zig.exe"
+$ZIG = if ($env:ZIG) { $env:ZIG } else { "$ROOT\tools\zig-windows-x86_64-0.13.0\zig.exe" }
 
 if (-not $env:ZIG_GLOBAL_CACHE_DIR) { $env:ZIG_GLOBAL_CACHE_DIR = "$ROOT\.zig-cache\global" }
 if (-not $env:ZIG_LOCAL_CACHE_DIR)  { $env:ZIG_LOCAL_CACHE_DIR  = "$ROOT\.zig-cache\local" }
