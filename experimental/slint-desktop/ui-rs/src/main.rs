@@ -94,8 +94,12 @@ fn secondary_config() -> (bool, i32) {
     (enabled, timeout)
 }
 fn secondary_save(enabled: bool, timeout: i32) -> std::io::Result<()> {
+    // Preserve the brightness written by the small screen's quick panel
+    // (default 38 mirrors the C SECONDARY_BRIGHTNESS_DEFAULT).
+    let config = read_kv(SECONDARY_CFG);
+    let brightness = config.get("brightness").and_then(|v| v.parse::<i32>().ok()).filter(|v| (2..=100).contains(v)).unwrap_or(38);
     let temp = format!("{}.tmp.{}", SECONDARY_CFG, std::process::id());
-    std::fs::write(&temp, format!("enabled={}\ntimeout={}\n", i32::from(enabled), timeout))?;
+    std::fs::write(&temp, format!("enabled={}\ntimeout={}\nbrightness={}\n", i32::from(enabled), timeout, brightness))?;
     std::fs::rename(&temp, SECONDARY_CFG)
 }
 fn secondary_refresh(ui: &AppWindow) {

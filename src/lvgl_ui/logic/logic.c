@@ -731,6 +731,16 @@ static void vol_settle(void)
     uint32_t now = lvgl_port_millis();
     if (now < vol_reassert_at) return;
     vol_reassert_at = now + (sess ? 5000 : 30000);
+    /* Respect an external volume change (e.g. the small screen's quick panel):
+     * adopt the saved cfg value instead of reverting the sink back. */
+    FILE *cf = fopen(CFG_PATH, "r");
+    if (cf) {
+        char line[64]; int v;
+        while (fgets(line, sizeof line, cf)) {
+            if (sscanf(line, "volume=%d", &v) == 1 && v >= 0 && v <= 100 && v != vol_pct) { vol_pct = v; break; }
+        }
+        fclose(cf);
+    }
     int cur = vol_read();
     if (cur >= 0 && cur != vol_pct) {
         char cmd[128];
