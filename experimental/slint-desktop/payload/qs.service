@@ -1,0 +1,16 @@
+[Unit]
+Description=QuickSwitch (QS) long-press menu daemon
+After=init_display.service
+
+[Service]
+Type=simple
+Environment=XDG_RUNTIME_DIR=/run/user/root
+Environment=WAYLAND_DISPLAY=wayland-1
+Environment=HOME=/tmp
+ExecStart=/mnt/media_rw/emulated/StoryCam/qs-daemon
+Restart=always
+User=root
+Group=root
+
+[Install]
+WantedBy=multi-user.target
