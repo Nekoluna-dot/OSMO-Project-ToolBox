@@ -4,9 +4,11 @@
 #include "logic.h"
 #include "ui_font.h"
 #include "kit/kit.h"
+#include "ui_debug.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #define SCR_W    712
 #define SCR_H    400
@@ -43,6 +45,7 @@ enum { S_HOME, S_SETTINGS, S_WIFI, S_PW };
 static lv_obj_t *scr_set, *scr_wifi, *scr_pw;
 static lv_obj_t *set_status;
 static lv_obj_t *ac_val;                /* 自动息屏 current value */
+static lv_obj_t *dbg_sw;                /* 调试信息开关 */
 static lv_obj_t *vol_slider, *vol_val;  /* 音量 */
 static lv_obj_t *wifi_status, *scan_lbl, *wifi_hint;
 static lv_obj_t *br_slider, *br_val;
@@ -179,7 +182,7 @@ static void br_released_cb(lv_event_t *e)
     ui_toast("亮度已保存");
 }
 
-static void set_back_cb(lv_event_t *e)   { (void)e; ui_show_home(); }
+static void set_back_cb(lv_event_t *e)   { (void)e; k_rev(); ui_show_home(); }
 static void set_wifi_cb(lv_event_t *e)   { (void)e; show_wifi_anim(0); }
 static void set_about_cb(lv_event_t *e)  { (void)e; ui_toast("桌面 v0.6 · 全屏模式"); }
 
@@ -308,6 +311,15 @@ static void wifi_row_cb(lv_event_t *e)
     ui_toast(wifi_on ? "无线局域网已开启" : "无线局域网已关闭");
 }
 
+static void dbg_row_cb(lv_event_t *e)
+{
+    (void)e;
+    int on = !ui_debug_enabled();
+    ui_debug_set(on);
+    sw_paint(dbg_sw, on);
+    ui_toast(on ? "调试浮层已开启" : "调试浮层已关闭");
+}
+
 static void mk_group_label(lv_obj_t *p, int y, const char *txt)
 {
     lv_obj_t *l = mk_label(p, txt, 10, 0x565149, MARGIN + 2, y);
@@ -351,19 +363,22 @@ static void build_settings(void)
     const lv_font_t *f13 = ui_font(13);
     const int y_lbl = (42 - lv_font_get_line_height(f16)) / 2;
     const int y_val = y_lbl + (lv_font_get_line_height(f16) - lv_font_get_line_height(f13)) / 2;
-    int y = K_HEAD_H + 14;      /* header 细线在 55，内容必须从它下面开始 */
+    /* ★ 设置项早就超过一屏了（自动息屏一直贴在底边被裁）。装进可滚动
+     *   容器，顶栏固定，内容整体上下滑。 */
+    lv_obj_t *body = k_pane(scr_set, 0, K_HEAD_H + 2, SCR_W, SCR_H - K_HEAD_H - 2, 1);
+    int y = 8;
 
     /* ---------- 网络与连接 ---------- */
-    mk_group_label(scr_set, y, "网络与连接");
+    mk_group_label(body, y, "网络与连接");
     y += 16;
 
     wifi_on = logic_wifi_radio();
-    wifi_sw = mk_switch_row(scr_set, y, w, "无线局域网", "未连接",
+    wifi_sw = mk_switch_row(body, y, w, "无线局域网", "未连接",
                             wifi_on, wifi_row_cb, 1, &set_status);
     y += 50 + 4;
 
     {
-        lv_obj_t *r = mk_plate(scr_set, MARGIN, y, w, 42, 0);
+        lv_obj_t *r = mk_plate(body, MARGIN, y, w, 42, 0);
         net_entry = r;
         lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
         row_press_style(r);
@@ -375,16 +390,16 @@ static void build_settings(void)
     }
     y += 42 + 4;
 
-    bt_sw = mk_switch_row(scr_set, y, w, "蓝牙",
+    bt_sw = mk_switch_row(body, y, w, "蓝牙",
                           "硬件存在，系统未提供蓝牙传输层",
                           0, NULL, 0, NULL);
     y += 46 + 10;
 
     /* ---------- 显示与声音 ---------- */
-    mk_group_label(scr_set, y, "显示与声音");
+    mk_group_label(body, y, "显示与声音");
     y += 16;
 
-    lv_obj_t *r1 = mk_plate(scr_set, MARGIN, y, w, 42, 0);
+    lv_obj_t *r1 = mk_plate(body, MARGIN, y, w, 42, 0);
     mk_label(r1, "亮度", 16, C_TEXT, 18, y_lbl);
     br_slider = lv_slider_create(r1);
     /* ★ 命中区必须是 24px：之前对象只有 2px 高，视觉上轨道很宽但只有正中
@@ -399,7 +414,7 @@ static void build_settings(void)
     br_val = mk_label(r1, "--", 13, 0xC9C5BF, w - 58, y_val);
 
     y += 42 + 4;
-    lv_obj_t *rv = mk_plate(scr_set, MARGIN, y, w, 42, 0);
+    lv_obj_t *rv = mk_plate(body, MARGIN, y, w, 42, 0);
     mk_label(rv, "音量", 16, C_TEXT, 18, y_lbl);
     vol_slider = lv_slider_create(rv);
     lv_obj_set_pos(vol_slider, 120, 10);
@@ -412,7 +427,7 @@ static void build_settings(void)
     vol_val = mk_label(rv, "--", 13, 0xC9C5BF, w - 58, y_val);
 
     y += 42 + 4;
-    lv_obj_t *r2 = mk_plate(scr_set, MARGIN, y, w, 42, 0);
+    lv_obj_t *r2 = mk_plate(body, MARGIN, y, w, 42, 0);
     lv_obj_add_flag(r2, LV_OBJ_FLAG_CLICKABLE);
     row_press_style(r2);
     lv_obj_add_event_cb(r2, set_autoscreen_cb, LV_EVENT_CLICKED, NULL);
@@ -423,6 +438,16 @@ static void build_settings(void)
         lv_obj_t *c = mk_label(r2, IC_CHEV, 0, 0x6B655C, w - 32, 11);
         lv_obj_set_style_text_font(c, ui_font_icon(20), 0);
     }
+
+    y += 42 + 14;
+
+    /* ---------- 开发 ---------- */
+    mk_group_label(body, y, "开发");
+    y += 16;
+    dbg_sw = mk_switch_row(body, y, w, "调试信息",
+                           "右上角浮层显示实时 FPS 与 CPU 占用",
+                           ui_debug_enabled(), dbg_row_cb, 1, NULL);
+    y += 50 + 26;
 
     net_row_refresh();
     /* 旧的逐控件淡入 stagger 已移除：每帧全屏透明度混合在小核上掉帧，且页面秒开更跟手 */
@@ -497,7 +522,7 @@ static void wifi_view(void)
     else        lv_obj_add_flag(net_empty, LV_OBJ_FLAG_HIDDEN);
 }
 
-static void wifi_back_cb(lv_event_t *e)  { (void)e; ui_show_settings(); }
+static void wifi_back_cb(lv_event_t *e)  { (void)e; k_rev(); ui_show_settings(); }
 static void wifi_scan_cb(lv_event_t *e)  { (void)e; logic_wifi_scan(); wifi_view(); }
 static void wifi_off_cb(lv_event_t *e)   { (void)e; logic_wifi_off();  wifi_view(); }
 
@@ -652,7 +677,7 @@ static void show_pw(const char *ssid, const char *sec)
     lv_textarea_set_text(pw_ta, "");
     lv_keyboard_set_textarea(pw_kb, pw_ta);
     cur = S_PW;
-    lv_scr_load(scr_pw);
+    k_nav(scr_pw);
 }
 
 /* ---------------------------- screen switching ---------------------------- */
@@ -660,7 +685,7 @@ void ui_show_home(void)
 {
     cur = S_HOME;
     logic_wifi_status_refresh();     /* the header shows it: don't show a stale state */
-    lv_scr_load(ui_home_screen());
+    k_nav(ui_home_screen());
 }
 
 /* ---------------------------- network details ----------------------------
@@ -773,7 +798,7 @@ static void ni_show(int i)
 {
     ni_idx = i;
     ni_paint();
-    lv_scr_load(scr_netinfo);
+    k_nav(scr_netinfo);
 }
 
 static void net_row_long_cb(lv_event_t *e)
@@ -788,7 +813,7 @@ void ui_show_settings(void)
     cur = S_SETTINGS;
     logic_wifi_status_refresh();
     set_view();
-    lv_scr_load(scr_set);
+    k_nav(scr_set);
 }
 
 /* Called by the settings row "无线网络" (forward-declared above).
@@ -800,9 +825,9 @@ static void show_wifi_anim(int back)
     logic_wifi_status_refresh();
     need_view = 1;
     wifi_view();
-    /* 全工程页面切换一律瞬时加载：lv_scr_load_anim 连发时 LVGL 8.3 内部
-     * prev_scr/动画状态会打架，快速点"工具→系统信息"就能复现段错误崩溃 */
-    lv_scr_load(scr_wifi);
+    /* 页面切换统一走 kit 的 k_nav：内部有防重入，连发不会叠动画 */
+    if (back) k_rev();
+    k_nav(scr_wifi);
 }
 
 /* Picks up WiFi completion messages from logic and keeps the list in sync. */

@@ -310,5 +310,5 @@ void ui_create(void)
     tick = lv_timer_create(tick_cb, 1000, NULL);
     (void)tick;
 
-    lv_scr_load(home_scr);
+    k_nav(home_scr);
 }

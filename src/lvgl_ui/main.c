@@ -3,6 +3,7 @@
 #include "lvgl_port.h"
 #include "ui/ui.h"
 #include "ui/ui_font.h"
+#include "ui/ui_debug.h"
 #include "logic/logic.h"
 #include <execinfo.h>
 #include <signal.h>
@@ -73,6 +74,7 @@ int main(void)
     ui_rdp_init();
              /* 远程桌面 (RDP) config + session screens */
     ui_ext_init();         /* 屏幕与背光 / 长续航 / 剪贴板 / 热点 */
+    ui_debug_init();       /* 调试浮层（FPS / CPU），默认关 */
 
     while (g_run && lvgl_port_alive()) {
         /* lv_timer_handler() returns how long until LVGL next needs us, so the

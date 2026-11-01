@@ -128,4 +128,14 @@ lv_obj_t *k_state(lv_obj_t *p, int x, int y, const char *txt, uint32_t color);
 /* 把某行标记为"当前项"：左侧 2px 琥珀竖线 */
 lv_obj_t *k_marker(lv_obj_t *p, int x, int y, int h);
 
+/* ---------------- 页面切换 ----------------
+ * 统一入口，别再直接调 lv_scr_load()/lv_scr_load_anim()：
+ * k_nav 前进（新页从右侧推入），k_nav_back 后退（旧页向右滑出）。
+ * 内部带防重入，连续快点时不会叠动画。 */
+void k_nav(lv_obj_t *scr);
+void k_nav_back(lv_obj_t *scr);
+/* 在"返回上一层"的回调里、调用目标页的 ui_show_xxx() 之前调一次，
+ * 让那一跳用反向（右滑）动画。用完自动清掉，不会影响后续跳转。 */
+void k_rev(void);
+
 #endif

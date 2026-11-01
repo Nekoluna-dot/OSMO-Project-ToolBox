@@ -191,7 +191,7 @@ static void cfg_refresh(void)
     set_text(cfg_val[3], b);
 }
 
-static void rdp_back_cb(lv_event_t *e) { (void)e; ui_show_tools(); }
+static void rdp_back_cb(lv_event_t *e) { (void)e; k_rev(); ui_show_tools(); }
 
 /* ------------------------------ text input ------------------------------ */
 static void aiin_back(void);
@@ -204,7 +204,8 @@ static void in_ok(void)
     else snprintf(r_pass, sizeof r_pass, "%s", v);
     cfg_save();
     cfg_refresh();
-    lv_scr_load(scr_rdpcfg);
+    k_rev();
+    k_nav(scr_rdpcfg);
 }
 
 static void in_back_cb(lv_event_t *e) { (void)e; in_ok(); }
@@ -212,7 +213,7 @@ static void in_kb_cb(lv_event_t *e)
 {
     lv_event_code_t c = lv_event_get_code(e);
     if (c == LV_EVENT_READY) in_ok();
-    else if (c == LV_EVENT_CANCEL) lv_scr_load(scr_rdpcfg);
+    else if (c == LV_EVENT_CANCEL) { k_rev(); k_nav(scr_rdpcfg); }
 }
 
 static void show_input(int field)
@@ -221,7 +222,7 @@ static void show_input(int field)
     lv_label_set_text(in_title, field == F_HOST ? "主机" : field == F_USER ? "用户名" : "密码");
     lv_textarea_set_text(in_ta, field == F_HOST ? r_host : field == F_USER ? r_user : r_pass);
     lv_keyboard_set_textarea(kb_in, in_ta);
-    lv_scr_load(scr_rdpin);
+    k_nav(scr_rdpin);
 }
 
 static void cfg_host_cb(lv_event_t *e) { (void)e; show_input(F_HOST); }
@@ -325,7 +326,8 @@ static void ses_quit_cb(lv_event_t *e)
 {
     (void)e;
     ses_leave();
-    lv_scr_load(scr_rdpcfg);
+    k_rev();
+    k_nav(scr_rdpcfg);
 }
 
 static void ses_back_cb(lv_event_t *e)
@@ -333,6 +335,7 @@ static void ses_back_cb(lv_event_t *e)
     (void)e;                       /* keep the session, just hide the screen */
     lv_timer_pause(rdp_timer);
     pumping = 0;
+    k_rev();
     ui_show_tools();
 }
 
@@ -421,7 +424,7 @@ static void rdp_connect_cb(lv_event_t *e)
     cfg_save();
     run_sh("sh " SC "/rdp-start.sh %d %d >/dev/null 2>&1 &", RES_W[r_res], RES_H[r_res]);
     last_seq = 0;
-    lv_scr_load(scr_rdp);
+    k_nav(scr_rdp);
     lv_timer_resume(rdp_timer);
     pumping = 1;
 }
@@ -586,5 +589,5 @@ void ui_rdp_init(void)
 void ui_show_rdp(void)
 {
     cfg_refresh();
-    lv_scr_load(scr_rdpcfg);
+    k_nav(scr_rdpcfg);
 }

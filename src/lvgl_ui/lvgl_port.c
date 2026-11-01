@@ -36,6 +36,7 @@ static lv_color_t *pixels;      /* LVGL draw buffer: holds one dirty area, packe
 static lv_color_t *shadow;      /* full frame: dirty areas accumulated in place */
 static lv_area_t dirty;         /* union of the areas flushed since the last present */
 static int dirty_valid;
+static volatile uint32_t frame_count;   /* 已上屏的整帧数：调试浮层据此算实际 FPS */
 static lv_disp_draw_buf_t draw_buf;
 static lv_disp_drv_t disp_drv;
 static lv_indev_drv_t indev_drv;
@@ -192,6 +193,7 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *colo
     if (lv_disp_flush_is_last(drv)) {
         pending = 1;
         present();
+        frame_count++;
     }
     lv_disp_flush_ready(drv);
 }
@@ -459,3 +461,6 @@ void lvgl_port_poll(void)
         fprintf(stderr, "lvgl: touch stream reset\n");
     }
 }
+
+/* 实际出帧计数（不是 LVGL 的 timer 频率，是真的 blit 到 shm 的整帧数） */
+uint32_t lvgl_port_frames(void) { return frame_count; }

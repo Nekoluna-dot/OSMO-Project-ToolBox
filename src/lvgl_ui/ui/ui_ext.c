@@ -351,7 +351,7 @@ static void hs_ssid_cb(lv_event_t *e)
     inp_kind = INP_HS_SSID;
     set_text(inp_title, "热点名称");
     lv_textarea_set_text(inp_ta, "");
-    lv_scr_load(scr_inp);
+    k_nav(scr_inp);
     lv_event_send(inp_ta, LV_EVENT_FOCUSED, NULL);
 }
 
@@ -391,7 +391,7 @@ static void inp_kb_cb(lv_event_t *e)
             default: break;
             }
         }
-        lv_scr_load(scr_hs);
+        k_nav(scr_hs);
     }
 }
 
@@ -492,7 +492,7 @@ void ui_ext_poll(void)
 }
 
 /* ------------------------------ 入口 ------------------------------ */
-static void back_tools_cb(lv_event_t *e) { (void)e; ui_show_tools(); }
+static void back_tools_cb(lv_event_t *e) { (void)e; k_rev(); ui_show_tools(); }
 
 void ui_ext_init(void)
 {
@@ -516,7 +516,7 @@ void ui_ext_init(void)
     (void)tick;
 }
 
-void ui_show_disp(void)     { refresh_disp(); lv_scr_load(scr_disp); }
-void ui_show_longlife(void) { refresh_ll();   lv_scr_load(scr_ll); }
-void ui_show_clip(void)     { refresh_clip(); lv_scr_load(scr_clip); }
-void ui_show_hotspot(void)  { refresh_hs();   lv_scr_load(scr_hs); }
+void ui_show_disp(void)     { refresh_disp(); k_nav(scr_disp); }
+void ui_show_longlife(void) { refresh_ll();   k_nav(scr_ll); }
+void ui_show_clip(void)     { refresh_clip(); k_nav(scr_clip); }
+void ui_show_hotspot(void)  { refresh_hs();   k_nav(scr_hs); }

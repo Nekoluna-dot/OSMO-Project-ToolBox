@@ -895,43 +895,44 @@ void ui_tools_init(void)
 
 void ui_show_tools(void)
 {
-    lv_scr_load(scr_tools);
+    k_nav(scr_tools);
 }
 
 static void back_to_tools(void)
 {
-    lv_scr_load(scr_tools);
+    k_rev();
+    k_nav(scr_tools);
 }
 
-static void back_home_cb(lv_event_t *e)      { (void)e; ui_show_home(); }
+static void back_home_cb(lv_event_t *e)      { (void)e; k_rev(); ui_show_home(); }
 static void back_to_tools_cb(lv_event_t *e)  { (void)e; back_to_tools(); }
 
 void ui_show_sysinfo(void)
 {
     load_sys();
-    lv_scr_load(scr_sys);
+    k_nav(scr_sys);
 }
 
 void ui_show_tasks(void)
 {
     load_tasks();
-    lv_scr_load(scr_tasks);
+    k_nav(scr_tasks);
 }
 
 void ui_show_cpu(void)
 {
     cpu_read();
-    lv_scr_load(scr_cpu);
+    k_nav(scr_cpu);
 }
 
 void ui_show_temp(void)
 {
     temp_read();
-    lv_scr_load(scr_temp);
+    k_nav(scr_temp);
 }
 
 void ui_show_charge(void)
 {
     chg_read();
-    lv_scr_load(scr_chg);
+    k_nav(scr_chg);
 }

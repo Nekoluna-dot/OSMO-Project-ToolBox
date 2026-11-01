@@ -75,8 +75,21 @@ lv_obj_t *k_pane(lv_obj_t *p, int x, int y, int w, int h, int scroll_ver)
     lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(o, 0, 0);
     if (scroll_ver) {
+        /* ★ bare() 建完就 clear 了 SCROLLABLE（大部分容器不该滚），这里必须
+         *   显式加回来 —— 光设 scroll_dir 是不够的：LVGL 的滚动判定先看
+         *   LV_OBJ_FLAG_SCROLLABLE，没有这个标志 scroll_dir 形同虚设。
+         *   之前"工具页怎么划都不动"就是这个原因。 */
+        lv_obj_add_flag(o, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_scroll_dir(o, LV_DIR_VER);
         lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_AUTO);
+        lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLL_CHAIN);    /* 到顶/到底别把父级一起拖 */
+        lv_obj_set_style_width(o, 3, LV_PART_SCROLLBAR);
+        lv_obj_set_style_bg_color(o, lv_color_hex(K_LINE), LV_PART_SCROLLBAR);
+        lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_SCROLLBAR);
+        lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, LV_PART_SCROLLBAR);
+        lv_obj_set_style_pad_right(o, 0, LV_PART_SCROLLBAR);
+        lv_obj_set_style_pad_all(o, 0, 0);
+        lv_obj_set_style_pad_right(o, 6, 0);              /* 内容右侧让出滚动条位置 */
     }
     return o;
 }
@@ -361,3 +374,50 @@ lv_obj_t *k_state(lv_obj_t *p, int x, int y, const char *txt, uint32_t color)
     lv_obj_t *l = k_label(p, txt, f, color, x + 15, y);
     return l;
 }
+
+/* --------------------------- 页面切换 ---------------------------
+ * 为什么要有这个函数：LVGL 8.3 的 lv_scr_load_anim() 会在 display 上挂一个
+ * scr_to_load 和一个动画，动画没跑完再调一次，两次的 prev_scr / scr_to_load
+ * 会互相覆盖，最后动画回调拿到的是已经被换掉的对象 —— 表现就是随机崩溃
+ * （lv_obj_set_pos 解引用野指针）。之前为了稳，全项目退化成 lv_scr_load()
+ * 瞬切，代价是完全没有过渡。
+ *
+ * 这里的做法：动画期间记一个 busy 标志，busy 时再来一次导航就直接落屏
+ * （并立刻清掉标志），保证任何时刻只有一段动画在跑。 */
+#define K_NAV_MS 180
+
+static lv_timer_t *nav_timer;
+static int nav_busy;
+static int nav_reverse;     /* 下一次导航用反向动画（返回上一层） */
+
+void k_rev(void) { nav_reverse = 1; }
+
+static void nav_done_cb(lv_timer_t *t)
+{
+    nav_busy = 0;
+    nav_timer = NULL;
+    lv_timer_del(t);
+}
+
+static void nav_go(lv_obj_t *scr, lv_scr_load_anim_t anim)
+{
+    if (!scr) { nav_reverse = 0; return; }
+    if (scr == lv_scr_act()) { nav_reverse = 0; return; }
+
+    if (nav_reverse) {
+        anim = LV_SCR_LOAD_ANIM_MOVE_RIGHT;
+        nav_reverse = 0;
+    }
+    if (nav_busy) {                 /* 上一段还没走完：直接落屏，别叠动画 */
+        if (nav_timer) { lv_timer_del(nav_timer); nav_timer = NULL; }
+        nav_busy = 0;
+        lv_scr_load(scr);
+        return;
+    }
+    nav_busy = 1;
+    lv_scr_load_anim(scr, anim, K_NAV_MS, 0, false);
+    nav_timer = lv_timer_create(nav_done_cb, K_NAV_MS + 40, NULL);
+}
+
+void k_nav(lv_obj_t *scr)      { nav_go(scr, LV_SCR_LOAD_ANIM_MOVE_LEFT); }
+void k_nav_back(lv_obj_t *scr) { nav_go(scr, LV_SCR_LOAD_ANIM_MOVE_RIGHT); }

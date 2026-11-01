@@ -128,7 +128,7 @@ static int read_file(const char *path, char *buf, size_t n)
 }
 
 /* ============================== 更多 menu ============================== */
-static void more_back_cb(lv_event_t *e) { (void)e; ui_show_home(); }
+static void more_back_cb(lv_event_t *e) { (void)e; k_rev(); ui_show_home(); }
 static void more_rid_cb(lv_event_t *e)  { (void)e; logic_rid_open(); }
 static void more_ai_cb(lv_event_t *e)   { (void)e; ui_show_ai(); }
 
@@ -161,14 +161,14 @@ static lv_obj_t *mk_row(lv_obj_t *p, int y, const char *txt, const char *sub, lv
 }
 
 /* ============================== AI config ============================== */
-static void ai_back_cb(lv_event_t *e)   { (void)e; ui_show_more(); }
-static void aicfg_back_cb(lv_event_t *e){ (void)e; ui_show_ai(); }
+static void ai_back_cb(lv_event_t *e)   { (void)e; k_rev(); ui_show_more(); }
+static void aicfg_back_cb(lv_event_t *e){ (void)e; k_rev(); ui_show_ai(); }
 /* the 设置 pill on the chat screen must OPEN the settings, not "go back" */
 static void ai_open_cfg_cb(lv_event_t *e)
 {
     (void)e;
     cfg_refresh();
-    lv_scr_load(scr_aicfg);
+    k_nav(scr_aicfg);
 }
 
 static const char *effort_name(int e)
@@ -202,7 +202,7 @@ static void cfg_refresh(void)
 }
 
 /* ---- text entry screen (base URL / key / model) ---- */
-static void aiin_back_cb(lv_event_t *e) { (void)e; ui_show_ai(); }
+static void aiin_back_cb(lv_event_t *e) { (void)e; k_rev(); ui_show_ai(); }
 
 static void aiin_ok(void)
 {
@@ -211,6 +211,7 @@ static void aiin_ok(void)
     else if (ai_in_field == F_KEY)   logic_ai_set_key(v);
     else                             logic_ai_set_model(v);
     cfg_refresh();
+    k_rev();
     ui_show_ai();
 }
 
@@ -233,7 +234,7 @@ static void show_aiin(int field)
     lv_label_set_text(in_title, t);
     lv_textarea_set_text(in_ta, cur);
     lv_keyboard_set_textarea(kb_in, in_ta);
-    lv_scr_load(scr_aiin);
+    k_nav(scr_aiin);
 }
 
 static void cfg_row_base_cb(lv_event_t *e)  { (void)e; show_aiin(F_BASE); }
@@ -313,7 +314,8 @@ static void aim_list_cb(lv_event_t *e)
     logic_ai_set_model(aim_ids[idx]);
     ui_toast("模型已保存");
     cfg_refresh();
-    lv_scr_load(scr_aicfg);
+    k_rev();
+    k_nav(scr_aicfg);
 }
 
 static void models_rebuild(void)
@@ -362,7 +364,8 @@ static void model_pick_cb(lv_event_t *e)
         ui_toast("模型已保存");
     }
     cfg_refresh();
-    lv_scr_load(scr_aicfg);
+    k_rev();
+    k_nav(scr_aicfg);
 }
 
 static void aim_tick(lv_timer_t *t)
@@ -389,14 +392,15 @@ static void show_models(void)
         set_text(aim_status, "正在获取...");
         lv_timer_resume(aim_timer);
     }
-    lv_scr_load(scr_aimodels);
+    k_nav(scr_aimodels);
 }
 
 static void models_back_cb(lv_event_t *e)
 {
     (void)e;
     cfg_refresh();
-    lv_scr_load(scr_aicfg);
+    k_rev();
+    k_nav(scr_aicfg);
 }
 
 static void models_refresh_cb(lv_event_t *e)
@@ -435,7 +439,7 @@ static void ai_send_cb(lv_event_t *e)
     if (!logic_ai_configured()) {
         ui_toast("请先配置 API");
         cfg_refresh();
-        lv_scr_load(scr_aicfg);
+        k_nav(scr_aicfg);
         return;
     }
     /* copy it out first: the pointer returned by lv_textarea_get_text() points
@@ -701,7 +705,7 @@ void ui_show_more(void)
     char t[256];
     snprintf(t, sizeof t, "答：%s / %s", b[0] ? b : "未配置", m[0] ? m : "-");
     set_text(more_net_val, t);
-    lv_scr_load(scr_more);
+    k_nav(scr_more);
 }
 
 void ui_show_ai(void)
@@ -710,7 +714,7 @@ void ui_show_ai(void)
     set_text(ai_log, conv[0] ? conv : "（还没有对话）");
     set_text(ai_status, "就绪");
     ai_set_send_label();
-    lv_scr_load(scr_ai);
+    k_nav(scr_ai);
 }
 
 void ui_show_rid(void) { logic_rid_open(); }

@@ -375,7 +375,8 @@ static void video_pump(void)
             if (vid_btn_pp) set_text(pill_text(vid_btn_pp), "播放");
             if (lv_scr_act() == scr_video) {
                 ui_gallery_rebuild();
-                lv_scr_load(scr_gal);
+                k_rev();
+                k_nav(scr_gal);
             }
             return;
         }
@@ -396,7 +397,8 @@ static void vid_stop_cb(lv_event_t *e)
     (void)e;
     video_stop();
     ui_gallery_rebuild();
-    lv_scr_load(scr_gal);
+    k_rev();
+    k_nav(scr_gal);
 }
 
 static void vid_info_cb(lv_event_t *e)
@@ -414,14 +416,14 @@ static void vid_audio_cb(lv_event_t *e)
     snprintf(path, sizeof path, "%s", playing_path);
     if (!path[0]) return;
     video_stop();
-    lv_scr_load(scr_play);
+    k_nav(scr_play);
     start_player(path, 0);
 }
 
 static void video_play(const char *path)
 {
     snprintf(playing_path, sizeof playing_path, "%s", path);
-    lv_scr_load(scr_video);
+    k_nav(scr_video);
     if (video_start(path) < 0) {
         ui_toast("视频启动失败");
         return;
@@ -616,7 +618,7 @@ void ui_gallery_play(const char *path)
         video_play(path);
         return;
     }
-    lv_scr_load(scr_play);
+    k_nav(scr_play);
     start_player(path, 0);
 }
 
@@ -624,16 +626,23 @@ void ui_gallery_play(const char *path)
 static void gal_back_cb(lv_event_t *e)
 {
     (void)e;
-    /* one level up; at the top of the tree leave the browser and go home */
+    /* 上一级；已经在最顶层就退出浏览器回首页。
+     * ★ 别再用 strlen 阈值把 /mnt 强改成 "/" —— 那样会一路爬到根目录，
+     *   再点一次返回整块 UI 就没了（实测能复现桌面直接退出）。 */
     char up[320];
     const char *slash = strrchr(cur_dir, '/');
     if (slash && slash != cur_dir) {
         snprintf(up, sizeof up, "%.*s", (int)(slash - cur_dir), cur_dir);
-        if (strlen(up) < 6) snprintf(up, sizeof up, "/");
+        if (up[0] == '\0' || strcmp(up, "/") == 0) {   /* 再往上就是根了：回首页 */
+            k_rev();
+            ui_show_home();
+            return;
+        }
         gal_load(up);
         ui_gallery_rebuild();
         return;
     }
+    k_rev();
     ui_show_home();
 }
 
@@ -643,7 +652,8 @@ static void play_back_cb(lv_event_t *e)
     media_stop();
     if (suspended_for_video) { lvgl_port_resume(); suspended_for_video = 0; }
     ui_gallery_rebuild();
-    lv_scr_load(scr_gal);
+    k_rev();
+    k_nav(scr_gal);
 }
 
 static void pp_cb(lv_event_t *e)
@@ -851,5 +861,5 @@ void ui_show_gallery(void)
     }
     gal_load(cur_dir);
     ui_gallery_rebuild();
-    lv_scr_load(scr_gal);
+    k_nav(scr_gal);
 }
