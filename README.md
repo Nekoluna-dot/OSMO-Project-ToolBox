@@ -39,6 +39,10 @@ adb -s 123456789ABCDEF shell "systemctl stop desktop-ui"
 | `assets/fonts/` | 运行时字体（NotoSansSC Bold/Medium、mdi） |
 | `docs/` | 交接文档、构建说明、UI 库说明、屏幕/亮度专题 |
 
+## 可选实验功能
+
+本地 Action-Desktop 的 Rust/Slint 桌面、QS 长按菜单和 Chrome 持久化会话作为可选功能提供；默认仍使用 LVGL，Rust 与 LVGL 可安装共存但不能同时运行。安装、切换、回退与限制见 [实验性 Rust 桌面说明](docs/experimental-rust.md)。
+
 ## 文档
 
 - **[docs/AI-HANDOVER.md](docs/AI-HANDOVER.md)** — 交接主文档：环境、架构、已完成/未完成、所有坑

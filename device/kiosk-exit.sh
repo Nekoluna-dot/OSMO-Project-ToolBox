@@ -3,6 +3,18 @@
 # Launched in the background when desktop-ui exits (unit uses KillMode=process).
 export XDG_RUNTIME_DIR=/run/user/root
 
+# 仅实验性 Rust 桌面会启动 QS；未安装时忽略。
+if [ -f /tmp/storycam-rust-qs ]; then
+    /bin/systemctl stop qs.service >/dev/null 2>&1 || true
+    rm -f /tmp/storycam-rust-qs
+fi
+FRONT_BL=/sys/class/backlight/panel1-backlight/brightness
+if [ -f "$FRONT_BL" ] && [ -f /tmp/front-bl-prev ]; then
+    PREV=$(cat /tmp/front-bl-prev 2>/dev/null)
+    [ -n "$PREV" ] && echo "$PREV" > "$FRONT_BL" 2>/dev/null
+    rm -f /tmp/front-bl-prev
+fi
+
 # 长续航模式可能还开着：交还相机前先把它还原，否则留在 powersave / 低亮度
 [ -f /mnt/media_rw/emulated/StoryCam/power-mode.sh ] && \
     sh /mnt/media_rw/emulated/StoryCam/power-mode.sh off-quiet 2>/dev/null

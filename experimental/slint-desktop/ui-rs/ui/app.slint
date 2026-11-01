@@ -1,0 +1,1245 @@
+import { Theme, Card, Title, Label, Dim, Pill, Slider, Toggle, TopBar } from "theme.slint";
+import { ListView } from "std-widgets.slint";
+
+export struct FileItem { name: string, sub: string, kind: string, is-dir: bool }
+export struct WifiItem { ssid: string, signal: string, sec: string }
+export struct InfoRow { section: string, key: string, value: string }
+export struct TaskItem { pid: string, name: string, cpu: string, mem: string, killable: bool }
+export struct BtItem { name: string, addr: string }
+export struct TouchDot { x: float, y: float }
+export struct CoreItem { name: string, on: bool }
+export struct ModelItem { name: string }
+
+// ── reusable bits ───────────────────────────────────────────────────────────
+component Tile inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    callback clicked;
+    border-radius: Theme.r-card;
+    background: ta.pressed ? Theme.card-2 : Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    ta := TouchArea { clicked => { root.clicked(); } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px * Theme.s;
+        Text { text: root.glyph; font-size: 24px * Theme.s; color: Theme.accent; horizontal-alignment: center; }
+        Text { text: root.label; font-size: 12px * Theme.s; color: Theme.text; horizontal-alignment: center; overflow: elide; }
+    }
+}
+
+component Seg inherits Rectangle {
+    in property <string> text;
+    in property <bool> on: false;
+    callback clicked;
+    horizontal-stretch: 1; height: 32px * Theme.s;
+    border-radius: Theme.r-small;
+    background: on ? Theme.accent : (ta.pressed ? Theme.card-2 : Theme.bg-2);
+    border-width: on ? 0px : 1px; border-color: Theme.border;
+    Text { text: root.text; color: root.on ? Theme.accent-tx : Theme.text; font-size: 13px * Theme.s; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component NavRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value: "";
+    in property <bool> chevron: true;
+    callback clicked;
+    height: 46px * Theme.s;
+    background: ta.pressed ? Theme.card-2 : transparent;
+    border-radius: Theme.r-small;
+    ta := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px * Theme.s; padding-right: 10px * Theme.s; spacing: 8px;
+        Label { text: root.label; horizontal-stretch: 1; }
+        Dim { text: root.value; }
+        if (root.chevron) : Text { text: "›"; color: Theme.text-dim; font-size: 18px * Theme.s; vertical-alignment: center; }
+    }
+}
+
+component SwitchRow inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+    height: 46px * Theme.s;
+    HorizontalLayout {
+        padding-left: 8px * Theme.s; padding-right: 8px * Theme.s; spacing: 10px;
+        Label { text: root.label; horizontal-stretch: 1; }
+        Toggle { checked: root.checked; toggled(v) => { root.checked = v; root.toggled(v); } }
+    }
+}
+
+component FieldRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> target;
+    callback edit(string);
+    height: 46px * Theme.s;
+    HorizontalLayout {
+        spacing: 10px;
+        Label { text: root.label; width: 96px * Theme.s; }
+        fr := Card {
+            horizontal-stretch: 1; height: 34px * Theme.s; background: Theme.bg-2;
+            Text { x: 10px * Theme.s; y: 0; width: fr.width - 20px * Theme.s; height: fr.height; vertical-alignment: center;
+                color: root.value == "" ? Theme.text-dim : Theme.text; font-size: 13px * Theme.s;
+                text: root.value == "" ? "点按输入" : root.value; overflow: elide; }
+            ta := TouchArea { clicked => { root.edit(root.target); } }
+        }
+    }
+}
+
+component KbdKey inherits Rectangle {
+    in property <string> label;
+    in property <float> hl: 1;
+    in property <bool> active: false;
+    callback clicked;
+    horizontal-stretch: hl; height: 34px * Theme.s;
+    border-radius: 6px * Theme.s;
+    background: active ? Theme.accent : (ta.pressed ? Theme.key-press : Theme.key);
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Text { text: root.label; color: root.active ? Theme.accent-tx : Theme.text; font-size: 14px * Theme.s; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+}
+
+component Keyboard inherits Rectangle {
+    in-out property <bool> shift: false;
+    in-out property <bool> sym: false;
+    callback key(string);
+    callback del();
+    callback enter();
+    callback hide();
+    callback toggle-shift();
+    callback toggle-sym();
+    background: Theme.bg-2;
+    border-radius: Theme.r-card;
+    property <[string]> row1: ["q","w","e","r","t","y","u","i","o","p"];
+    property <[string]> row2: ["a","s","d","f","g","h","j","k","l"];
+    property <[string]> row3: ["z","x","c","v","b","n","m"];
+    property <[string]> sym1: ["1","2","3","4","5","6","7","8","9","0"];
+    property <[string]> sym2: ["@","#","$","%","&","*","-","+","=","_"];
+    property <[string]> sym3: ["/","?","!","'","\"",":",";","(",")","."];
+    VerticalLayout {
+        padding: 6px * Theme.s; spacing: 5px * Theme.s;
+        HorizontalLayout { spacing: 4px * Theme.s;
+            for k in (root.sym ? root.sym1 : root.row1) : KbdKey { label: root.sym ? k : (shift ? k.to-uppercase() : k); clicked => { root.key(root.sym ? k : (root.shift ? k.to-uppercase() : k)); } }
+        }
+        HorizontalLayout { spacing: 4px * Theme.s;
+            Rectangle { width: 12px * Theme.s; }
+            for k in (root.sym ? root.sym2 : root.row2) : KbdKey { label: root.sym ? k : (shift ? k.to-uppercase() : k); clicked => { root.key(root.sym ? k : (root.shift ? k.to-uppercase() : k)); } }
+            Rectangle { width: 12px * Theme.s; }
+        }
+        HorizontalLayout { spacing: 4px * Theme.s;
+            KbdKey { label: "⇧"; width: 44px * Theme.s; hl: 0.8; active: root.shift; clicked => { root.toggle-shift(); } }
+            for k in (root.sym ? root.sym3 : root.row3) : KbdKey { label: root.sym ? k : (shift ? k.to-uppercase() : k); clicked => { root.key(root.sym ? k : (root.shift ? k.to-uppercase() : k)); } }
+            KbdKey { label: "⌫"; width: 44px * Theme.s; hl: 0.8; clicked => { root.del(); } }
+        }
+        HorizontalLayout { spacing: 4px * Theme.s;
+            KbdKey { label: root.sym ? "abc" : "?123"; width: 54px * Theme.s; hl: 0.8; active: root.sym; clicked => { root.toggle-sym(); } }
+            KbdKey { label: "空格"; hl: 1.6; clicked => { root.key(" "); } }
+            KbdKey { label: "回车"; width: 66px * Theme.s; hl: 0.8; clicked => { root.enter(); } }
+            KbdKey { label: "收起"; width: 56px * Theme.s; hl: 0.8; clicked => { root.hide(); } }
+        }
+    }
+}
+
+component ScrollText inherits Flickable {
+    in property <string> text;
+    interactive: true;
+    viewport-width: self.width;
+    viewport-height: st.preferred-height + 16px * Theme.s;
+    st := Text {
+        x: 14px * Theme.s; y: 8px * Theme.s;
+        width: root.width - 28px * Theme.s;
+        text: root.text; color: Theme.text; font-size: 13px * Theme.s; wrap: word-wrap;
+    }
+}
+
+// ─────────────────────────── Home ───────────────────────────
+component HomePage inherits Rectangle {
+    in property <string> clock;
+    in property <string> date;
+    in property <string> battery;
+    callback open(int);
+    callback settings;
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 8px * Theme.s;
+        HorizontalLayout {
+            spacing: 8px * Theme.s;
+            Text { text: "StoryCam"; color: Theme.text; font-size: 18px * Theme.s; font-weight: 700; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Dim { text: root.battery; }
+            st := Rectangle {
+                width: 34px * Theme.s; height: 34px * Theme.s;
+                border-radius: Theme.r-small; background: stt.pressed ? Theme.card-2 : Theme.card;
+                Text { text: "⚙"; color: Theme.text; font-size: 18px * Theme.s; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+                stt := TouchArea { clicked => { root.settings(); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px * Theme.s; vertical-stretch: 1;
+            // left: time panel
+            Card {
+                width: 216px * Theme.s; height: 100%;
+                background: Theme.bg-2;
+                VerticalLayout { padding: 14px * Theme.s; spacing: 6px * Theme.s; alignment: center;
+                    Text { text: root.clock; color: Theme.text; font-size: 34px * Theme.s; font-weight: 700; horizontal-alignment: center; }
+                    Dim { text: root.date; horizontal-alignment: center; }
+                    Text { text: root.battery; color: Theme.accent; font-size: 13px * Theme.s; horizontal-alignment: center; }
+                    Text { text: "StoryCam"; color: Theme.text-dim; font-size: 12px * Theme.s; horizontal-alignment: center; }
+                }
+            }
+            // right: scrollable navigation (Android-style list)
+            hl := Rectangle {
+                vertical-stretch: 1; horizontal-stretch: 1;
+                border-radius: Theme.r-card; background: Theme.card;
+                border-width: 1px; border-color: Theme.border; clip: true;
+                Flickable {
+                    interactive: true;
+                    viewport-width: self.width;
+                    viewport-height: 260px * Theme.s;
+                    col := VerticalLayout {
+                        width: hl.width; spacing: 2px * Theme.s;
+                        NavRow { label: "🗂  文件管理"; clicked => { root.open(2); } }
+                        NavRow { label: "🌐  浏览器"; clicked => { root.open(100); } }
+                        NavRow { label: "📊  任务管理"; clicked => { root.open(8); } }
+                        NavRow { label: "🤖  AI 对话"; clicked => { root.open(9); } }
+                        NavRow { label: "💻  远程桌面"; clicked => { root.open(10); } }
+                        NavRow { label: "⚙  设置"; clicked => { root.settings(); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── Settings ───────────────────────────
+component SettingsPage inherits Rectangle {
+    in-out property <float> brightness;
+    in-out property <float> volume;
+    in property <bool> autoscreen;
+    in property <int> dpi-val;
+    in property <int> style-val;
+    in property <int> kernel-val;
+    callback back();
+    callback set-brightness(float);
+    callback set-volume(float);
+    callback set-autoscreen(bool);
+    callback set-dpi(int);
+    callback set-style(int);
+    callback set-kernel(int);
+    callback open(int);
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 8px * Theme.s;
+        TopBar { title: "设置"; back => { root.back(); } }
+        fl := Flickable {
+            interactive: true;
+            viewport-width: self.width;
+            viewport-height: 930px * Theme.s;
+            col := VerticalLayout {
+                width: fl.viewport-width; spacing: 8px * Theme.s;
+                Card { height: 56px * Theme.s;
+                    HorizontalLayout { padding: 12px * Theme.s; spacing: 10px * Theme.s;
+                        Label { text: "亮度"; width: 60px * Theme.s; }
+                        Slider { horizontal-stretch: 1; value: root.brightness; changed(v) => { root.set-brightness(v); } }
+                        Dim { text: Math.round(root.brightness * 100) + "%"; width: 42px * Theme.s; }
+                    }
+                }
+                Card { height: 56px * Theme.s;
+                    HorizontalLayout { padding: 12px * Theme.s; spacing: 10px * Theme.s;
+                        Label { text: "音量"; width: 60px * Theme.s; }
+                        Slider { horizontal-stretch: 1; value: root.volume; changed(v) => { root.set-volume(v); } }
+                        Dim { text: Math.round(root.volume * 100) + "%"; width: 42px * Theme.s; }
+                    }
+                }
+                Card { height: 46px * Theme.s;
+                    SwitchRow { label: "自动息屏"; checked: root.autoscreen; toggled(v) => { root.set-autoscreen(v); } }
+                }
+                Card { height: 78px * Theme.s;
+                    VerticalLayout { padding: 10px * Theme.s; spacing: 8px * Theme.s;
+                        Label { text: "界面大小 (DPI)"; }
+                        HorizontalLayout { spacing: 8px * Theme.s;
+                            Seg { text: "低"; on: root.dpi-val == 0; clicked => { root.set-dpi(0); } }
+                            Seg { text: "中"; on: root.dpi-val == 1; clicked => { root.set-dpi(1); } }
+                            Seg { text: "高"; on: root.dpi-val == 2; clicked => { root.set-dpi(2); } }
+                        }
+                    }
+                }
+                Card { height: 78px * Theme.s;
+                    VerticalLayout { padding: 10px * Theme.s; spacing: 8px * Theme.s;
+                        Label { text: "界面风格"; }
+                        HorizontalLayout { spacing: 8px * Theme.s;
+                            Seg { text: "经典"; on: root.style-val == 0; clicked => { root.set-style(0); } }
+                            Seg { text: "简洁"; on: root.style-val == 1; clicked => { root.set-style(1); } }
+                        }
+                    }
+                }
+                Card { height: 78px * Theme.s;
+                    VerticalLayout { padding: 10px * Theme.s; spacing: 8px * Theme.s;
+                        Label { text: "UI 内核（重启后生效）"; }
+                        HorizontalLayout { spacing: 8px * Theme.s;
+                            Seg { text: "LVGL"; on: root.kernel-val == 0; clicked => { root.set-kernel(0); } }
+                            Seg { text: "Slint"; on: root.kernel-val == 1; clicked => { root.set-kernel(1); } }
+                        }
+                    }
+                }
+                Card { height: 46px * Theme.s;
+                    NavRow { label: "📶  无线网络"; clicked => { root.open(6); } }
+                }
+                Card { height: 46px * Theme.s;
+                    NavRow { label: "🎧  蓝牙"; clicked => { root.open(13); } }
+                }
+                Card { height: 46px * Theme.s;
+                    NavRow { label: "🖥  系统信息"; clicked => { root.open(7); } }
+                }
+                Card { height: 46px * Theme.s;
+                    NavRow { label: "⏻  电源"; clicked => { root.open(11); } }
+                }
+                Card { height: 46px * Theme.s;
+                    NavRow { label: "🤖  AI 设置"; clicked => { root.open(9); } }
+                }
+                Card { height: 46px * Theme.s;
+                    NavRow { label: "💻  远程桌面"; clicked => { root.open(10); } }
+                }
+                Card { height: 46px * Theme.s;
+                    NavRow { label: "🛠  开发者选项"; clicked => { root.open(14); } }
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── Files ───────────────────────────
+component FilesPage inherits Rectangle {
+    in property <string> path;
+    in property <[FileItem]> items;
+    callback back();
+    callback up();
+    callback open(string);
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "文件管理"; back => { root.back(); } action-text: "上一层"; action => { root.up(); } }
+        Dim { text: root.path; }
+        listbox := Rectangle {
+            vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: listbox.width; height: listbox.height;
+                for it in root.items : Rectangle {
+                    height: 44px * Theme.s;
+                    background: ta.pressed ? Theme.card-2 : transparent;
+                    ta := TouchArea { clicked => { root.open(it.name); } }
+                    HorizontalLayout {
+                        padding-left: 12px * Theme.s; padding-right: 12px * Theme.s; spacing: 10px * Theme.s;
+                        Text { text: it.is-dir ? "📁" : (it.kind == "image" ? "🖼" : (it.kind == "video" ? "🎬" : (it.kind == "text" ? "📄" : "📦"))); font-size: 18px * Theme.s; vertical-alignment: center; }
+                        VerticalLayout { vertical-stretch: 1; alignment: center; spacing: 1px * Theme.s;
+                            Text { text: it.name; color: Theme.text; font-size: 14px * Theme.s; overflow: elide; }
+                            Text { text: it.sub; color: Theme.text-dim; font-size: 11px * Theme.s; }
+                        }
+                        if (it.is-dir) : Text { text: "›"; color: Theme.text-dim; font-size: 18px * Theme.s; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ReaderPage inherits Rectangle {
+    in property <string> heading;
+    in property <string> body;
+    callback back();
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: root.heading; back => { root.back(); } }
+        rb := Rectangle {
+            vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ScrollText { text: root.body; width: rb.width; height: rb.height; }
+        }
+    }
+}
+
+component ImagePage inherits Rectangle {
+    in property <string> heading;
+    in property <image> src;
+    callback back();
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: root.heading; back => { root.back(); } }
+        ib := Rectangle {
+            vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            Image { width: ib.width; height: ib.height; image-fit: contain; source: root.src; }
+        }
+    }
+}
+
+// ─────────────────────────── Player ───────────────────────────
+component PlayerPage inherits Rectangle {
+    in property <string> heading;
+    in property <bool> playing;
+    in property <float> pos;
+    in property <string> pos-label;
+    in property <string> dur-label;
+    in property <image> frame;
+    callback back();
+    callback toggle();
+    callback seek(float);
+    callback back10();
+    callback fwd10();
+    background: #000000;
+    VerticalLayout {
+        padding: 8px * Theme.s; spacing: 6px * Theme.s;
+        HorizontalLayout {
+            spacing: 8px * Theme.s;
+            Text { text: "‹"; color: #ffffff; font-size: 24px * Theme.s; vertical-alignment: center; width: 34px * Theme.s; horizontal-alignment: center; ta0 := TouchArea { clicked => { root.back(); } } }
+            Text { text: root.heading; color: #ffffff; font-size: 14px * Theme.s; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        }
+        vb := Rectangle { vertical-stretch: 1; background: #000000;
+            Image { width: vb.width; height: vb.height; image-fit: contain; source: root.frame; }
+        }
+        HorizontalLayout {
+            spacing: 10px * Theme.s; padding: 4px * Theme.s;
+            Rectangle { width: 58px * Theme.s; height: 34px * Theme.s; background: #ffffff22; border-radius: 6px * Theme.s;
+                Text { text: root.playing ? "暂停" : "播放"; color: #ffffff; font-size: 12px * Theme.s; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+                ta2 := TouchArea { clicked => { root.toggle(); } }
+            }
+            Text { text: "−10"; color: #dddddd; font-size: 13px * Theme.s; vertical-alignment: center; width: 34px * Theme.s; horizontal-alignment: center; ta3 := TouchArea { clicked => { root.back10(); } } }
+            Text { text: root.pos-label; color: #dddddd; font-size: 12px * Theme.s; vertical-alignment: center; width: 42px * Theme.s; }
+            Slider { horizontal-stretch: 1; value: root.pos; changed(v) => { root.seek(v); } }
+            Text { text: root.dur-label; color: #dddddd; font-size: 12px * Theme.s; vertical-alignment: center; width: 42px * Theme.s; }
+            Text { text: "+10"; color: #dddddd; font-size: 13px * Theme.s; vertical-alignment: center; width: 34px * Theme.s; horizontal-alignment: center; ta4 := TouchArea { clicked => { root.fwd10(); } } }
+        }
+    }
+}
+
+// ─────────────────────────── WiFi ───────────────────────────
+component WifiPage inherits Rectangle {
+    in property <[WifiItem]> items;
+    in property <[WifiItem]> saved;
+    in property <bool> scanning;
+    in property <bool> on;
+    in property <string> status;
+    in property <string> msg;
+    callback back();
+    callback scan();
+    callback toggle(bool);
+    callback off();
+    callback open-new(string, string);
+    callback open-saved(string);
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "网络"; back => { root.back(); } action-text: root.scanning ? "搜索中…" : "刷新"; action => { if (!root.scanning) { root.scan(); } } }
+        Card { height: 46px * Theme.s;
+            HorizontalLayout { padding-left: 8px * Theme.s; padding-right: 8px * Theme.s; spacing: 10px;
+                Label { text: "无线网络"; horizontal-stretch: 1; }
+                Dim { text: root.status; }
+                Toggle { checked: root.on; toggled(v) => { root.toggle(v); } }
+            }
+        }
+        if (root.msg != "") : Dim { text: root.msg; color: Theme.accent; }
+        Label { text: "已保存的网络"; font-size: 13px * Theme.s; }
+        if (root.saved.length == 0) : Dim { text: "（暂无）"; }
+        sv := Rectangle { height: 40px * Theme.s; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            visible: root.saved.length > 0;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: sv.width; height: sv.height;
+                for it in root.saved : Rectangle {
+                    height: 40px * Theme.s;
+                    background: ta3.pressed ? Theme.card-2 : transparent;
+                    ta3 := TouchArea { clicked => { root.open-saved(it.ssid); } }
+                    HorizontalLayout { padding-left: 12px * Theme.s; padding-right: 12px * Theme.s; spacing: 8px * Theme.s;
+                        Text { text: "🔒"; font-size: 14px * Theme.s; vertical-alignment: center; }
+                        Text { text: it.ssid; color: Theme.text; font-size: 14px * Theme.s; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        Text { text: "›"; color: Theme.text-dim; font-size: 16px * Theme.s; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+        Label { text: "附近网络"; font-size: 13px * Theme.s; }
+        wl := Rectangle { vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: wl.width; height: wl.height;
+                for it in root.items : Rectangle {
+                    height: 46px * Theme.s;
+                    background: ta4.pressed ? Theme.card-2 : transparent;
+                    ta4 := TouchArea { clicked => { root.open-new(it.ssid, it.sec); } }
+                    HorizontalLayout { padding-left: 12px * Theme.s; padding-right: 12px * Theme.s; spacing: 10px * Theme.s;
+                        Text { text: "📶"; font-size: 16px * Theme.s; vertical-alignment: center; }
+                        VerticalLayout { vertical-stretch: 1; alignment: center; spacing: 1px * Theme.s;
+                            Text { text: it.ssid; color: Theme.text; font-size: 14px * Theme.s; overflow: elide; }
+                            Text { text: it.sec + " · " + it.signal + " dBm"; color: Theme.text-dim; font-size: 11px * Theme.s; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// fullscreen password entry for a new network: title + input + eye + connect/cancel
+component WifiPassPage inherits Rectangle {
+    in property <string> target;
+    in property <string> psk;
+    in property <bool> show-psk: false;
+    callback back();
+    callback tap-field();
+    callback toggle-eye();
+    callback connect(string, string);
+    VerticalLayout {
+        padding: 16px * Theme.s; spacing: 14px * Theme.s;
+        Text { text: "连接到" + root.target + "网络"; color: Theme.text; font-size: 17px * Theme.s; font-weight: 600; }
+        f1 := Card { horizontal-stretch: 1; height: 48px * Theme.s; background: Theme.bg-2;
+            ta5 := TouchArea { clicked => { root.tap-field(); } }
+            Text { x: 14px * Theme.s; y: 0; width: f1.width - 62px * Theme.s; height: f1.height; vertical-alignment: center;
+                text: root.psk == "" ? "输入密码" : (root.show-psk ? root.psk : "••••"); color: root.psk == "" ? Theme.text-dim : Theme.text; font-size: 15px * Theme.s; overflow: elide; }
+            Rectangle { x: f1.width - 52px * Theme.s; y: (f1.height - 34px * Theme.s) / 2; width: 44px * Theme.s; height: 34px * Theme.s; border-radius: 6px * Theme.s; background: ta6.pressed ? Theme.card-2 : transparent;
+                Text { text: root.show-psk ? "🙈" : "👁"; font-size: 16px * Theme.s; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+                ta6 := TouchArea { clicked => { root.toggle-eye(); } }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout { spacing: 10px * Theme.s;
+            Pill { text: "取消"; clicked => { root.back(); } }
+            Pill { text: "连接"; primary: true; clicked => { root.connect(root.target, root.psk); } }
+        }
+    }
+}
+
+// saved network actions: title + connect/forget
+component WifiSavedPage inherits Rectangle {
+    in property <string> target;
+    callback back();
+    callback connect(string);
+    callback forget(string);
+    VerticalLayout {
+        padding: 16px * Theme.s; spacing: 14px * Theme.s;
+        Text { text: root.target + "网络"; color: Theme.text; font-size: 17px * Theme.s; font-weight: 600; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout { spacing: 10px * Theme.s;
+            Pill { text: "忘记"; clicked => { root.forget(root.target); } }
+            Pill { text: "连接"; primary: true; clicked => { root.connect(root.target); } }
+        }
+    }
+}
+
+// ─────────────────────────── Bluetooth ───────────────────────────
+component BtPage inherits Rectangle {
+    in property <[BtItem]> items;
+    in property <[BtItem]> remembered;
+    in property <bool> scanning;
+    in property <string> status;
+    in property <string> msg;
+    callback back();
+    callback scan();
+    callback pair(string);
+    callback connect(string);
+    callback disconnect(string);
+    callback forget(string);
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "蓝牙"; back => { root.back(); } action-text: root.scanning ? "搜索中…" : "扫描"; action => { if (!root.scanning) { root.scan(); } } }
+        HorizontalLayout { spacing: 8px * Theme.s;
+            Dim { text: root.status; horizontal-stretch: 1; }
+        }
+        if (root.msg != "") : Dim { text: root.msg; color: Theme.accent; }
+        Label { text: "已保存的设备"; font-size: 13px * Theme.s; }
+        if (root.remembered.length == 0) : Dim { text: "（还没有保存过的设备）"; }
+        bl := Rectangle { height: 40px * Theme.s; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            visible: root.remembered.length > 0;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: bl.width; height: bl.height;
+                for it in root.remembered : Rectangle {
+                    height: 40px * Theme.s;
+                    HorizontalLayout { padding-left: 12px * Theme.s; padding-right: 12px * Theme.s; spacing: 8px * Theme.s;
+                        Text { text: "🎧"; font-size: 16px * Theme.s; vertical-alignment: center; }
+                        Text { text: it.name; color: Theme.text; font-size: 14px * Theme.s; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        Pill { text: "连接"; clicked => { root.connect(it.addr); } }
+                        Pill { text: "忘记"; clicked => { root.forget(it.addr); } }
+                    }
+                }
+            }
+        }
+        Label { text: "扫描到的设备"; font-size: 13px * Theme.s; }
+        wl2 := Rectangle { vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: wl2.width; height: wl2.height;
+                for it in root.items : Rectangle {
+                    height: 46px * Theme.s;
+                    background: ta.pressed ? Theme.card-2 : transparent;
+                    ta := TouchArea { clicked => { root.pair(it.addr); } }
+                    HorizontalLayout { padding-left: 12px * Theme.s; padding-right: 12px * Theme.s; spacing: 10px * Theme.s;
+                        Text { text: "📱"; font-size: 16px * Theme.s; vertical-alignment: center; }
+                        VerticalLayout { vertical-stretch: 1; alignment: center; spacing: 1px * Theme.s;
+                            Text { text: it.name == "" ? "(未知设备)" : it.name; color: Theme.text; font-size: 14px * Theme.s; overflow: elide; }
+                            Text { text: it.addr; color: Theme.text-dim; font-size: 11px * Theme.s; }
+                        }
+                        Pill { text: "配对"; primary: true; clicked => { root.pair(it.addr); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── Sysinfo ───────────────────────────
+component SysinfoPage inherits Rectangle {
+    in property <[InfoRow]> rows;
+    callback back();
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "系统信息"; back => { root.back(); } }
+        sl := Rectangle { vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: sl.width; height: sl.height;
+                for r in root.rows : Rectangle {
+                    height: r.key == "" ? 28px * Theme.s : 27px * Theme.s;
+                    background: transparent;
+                    if (r.key == "") : Title { text: r.section; x: 10px * Theme.s; height: 100%; vertical-alignment: center; }
+                    if (r.key != "") : HorizontalLayout { padding-left: 12px * Theme.s; padding-right: 8px * Theme.s;
+                        Text { text: r.key; color: Theme.text-dim; font-size: 12px * Theme.s; width: 110px * Theme.s; vertical-alignment: center; }
+                        Text { text: r.value; color: Theme.text; font-size: 12px * Theme.s; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── Tasks ───────────────────────────
+component TasksPage inherits Rectangle {
+    in property <[TaskItem]> items;
+    in property <string> info;
+    callback back();
+    callback refresh();
+    callback kill(string);
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "任务管理器"; back => { root.back(); } action-text: "刷新"; action => { root.refresh(); } }
+        Dim { text: root.info; }
+        tl := Rectangle { vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: tl.width; height: tl.height;
+                for t in root.items : Rectangle {
+                    height: 42px * Theme.s;
+                    HorizontalLayout { padding-left: 10px * Theme.s; padding-right: 10px * Theme.s; spacing: 8px * Theme.s;
+                        Text { text: t.name; color: Theme.text; font-size: 13px * Theme.s; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        Text { text: t.cpu + "%"; color: Theme.text-dim; font-size: 11px * Theme.s; width: 56px * Theme.s; vertical-alignment: center; }
+                        Text { text: t.mem; color: Theme.text-dim; font-size: 11px * Theme.s; width: 64px * Theme.s; vertical-alignment: center; }
+                        if (t.killable) : Pill { text: "结束"; clicked => { root.kill(t.pid); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── AI ───────────────────────────
+component AiPage inherits Rectangle {
+    in property <string> prompt;
+    in property <string> out-text;
+    in property <string> status;
+    callback back();
+    callback send();
+    callback edit-prompt();
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "AI 对话"; back => { root.back(); } }
+        ab := Rectangle { vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ScrollText { text: root.out-text == "" ? "（还没有对话）" : root.out-text; width: ab.width; height: ab.height; }
+        }
+        if (root.status != "") : Dim { text: root.status; }
+        Card {
+            height: 48px * Theme.s;
+            HorizontalLayout { padding: 8px * Theme.s; spacing: 8px * Theme.s;
+                ai := Card { horizontal-stretch: 1; height: 32px * Theme.s; background: Theme.bg-2;
+                    Text { x: 10px * Theme.s; y: 0; width: ai.width - 20px * Theme.s; height: ai.height; vertical-alignment: center;
+                        text: root.prompt == "" ? "输入问题…" : root.prompt; color: root.prompt == "" ? Theme.text-dim : Theme.text; font-size: 13px * Theme.s; overflow: elide; }
+                    ta := TouchArea { clicked => { root.edit-prompt(); } }
+                }
+                Pill { text: "发送"; primary: true; clicked => { root.send(); } }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── RDP ───────────────────────────
+component RdpPage inherits Rectangle {
+    in property <string> host;
+    in property <string> user;
+    in property <string> pass;
+    in property <int> w;
+    in property <int> h;
+    callback back();
+    callback save();
+    callback connect();
+    callback edit(string);
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "远程桌面"; back => { root.back(); } }
+        FieldRow { label: "主机"; value: root.host; target: "rdp-host"; edit(t) => { root.edit(t); } }
+        FieldRow { label: "用户名"; value: root.user; target: "rdp-user"; edit(t) => { root.edit(t); } }
+        FieldRow { label: "密码"; value: root.pass; target: "rdp-pass"; edit(t) => { root.edit(t); } }
+        Dim { text: "分辨率 " + root.w + " × " + root.h; }
+        HorizontalLayout { spacing: 8px * Theme.s;
+            Pill { text: "保存"; clicked => { root.save(); } }
+            Pill { text: "连接"; primary: true; clicked => { root.connect(); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}
+
+// ─────────────────────────── Power ───────────────────────────
+component PowerPage inherits Rectangle {
+    callback back();
+    callback action(string);
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 8px * Theme.s;
+        TopBar { title: "电源"; back => { root.back(); } }
+        Card { height: 52px * Theme.s; HorizontalLayout { padding: 10px * Theme.s; spacing: 10px * Theme.s; Label { text: "退出桌面"; horizontal-stretch: 1; } Pill { text: "退出"; clicked => { root.action("exit"); } } } }
+        Card { height: 52px * Theme.s; HorizontalLayout { padding: 10px * Theme.s; spacing: 10px * Theme.s; Label { text: "重启桌面"; horizontal-stretch: 1; } Pill { text: "重启"; clicked => { root.action("restart"); } } } }
+        Card { height: 52px * Theme.s; HorizontalLayout { padding: 10px * Theme.s; spacing: 10px * Theme.s; Label { text: "待机"; horizontal-stretch: 1; } Pill { text: "待机"; clicked => { root.action("standby"); } } } }
+        Card { height: 52px * Theme.s; HorizontalLayout { padding: 10px * Theme.s; spacing: 10px * Theme.s; Label { text: "关机"; horizontal-stretch: 1; } Pill { text: "关机"; primary: true; clicked => { root.action("shutdown"); } } } }
+    }
+}
+
+// ─────────────────────────── Developer options ───────────────────────────
+component DevPage inherits Rectangle {
+    in property <bool> show-touches;
+    in property <bool> show-fps;
+    callback back();
+    callback set-touches(bool);
+    callback set-fps(bool);
+    callback open-terminal();
+    callback open-cpu();
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "开发者选项"; back => { root.back(); } }
+        Card { height: 46px * Theme.s;
+            SwitchRow { label: "显示触摸位置"; checked: root.show-touches; toggled(v) => { root.set-touches(v); } }
+        }
+        Card { height: 46px * Theme.s;
+            SwitchRow { label: "显示刷新率"; checked: root.show-fps; toggled(v) => { root.set-fps(v); } }
+        }
+        Card { height: 46px * Theme.s;
+            NavRow { label: "本地终端"; clicked => { root.open-terminal(); } }
+        }
+        Card { height: 46px * Theme.s;
+            NavRow { label: "CPU 调频"; clicked => { root.open-cpu(); } }
+        }
+        Dim { text: "本地终端可直接在本机执行 shell 命令"; }
+    }
+}
+
+// ─────────────────────────── CPU tuning ───────────────────────────
+component CpuPage inherits Rectangle {
+    in property <[ModelItem]> govs;
+    in property <string> gov-current;
+    in property <[CoreItem]> cores;
+    callback back();
+    callback set-gov(string);
+    callback toggle-core(int, bool);
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "CPU 调频"; back => { root.back(); } }
+        Label { text: "调频器（应用到所有核心）"; font-size: 13px * Theme.s; }
+        gl := Rectangle { height: 40px * Theme.s; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: gl.width; height: gl.height;
+                for g in root.govs : Rectangle {
+                    height: 40px * Theme.s;
+                    background: ta.pressed ? Theme.card-2 : transparent;
+                    ta := TouchArea { clicked => { root.set-gov(g.name); } }
+                    HorizontalLayout { padding-left: 12px * Theme.s; padding-right: 12px * Theme.s; spacing: 8px * Theme.s;
+                        Text { text: g.name; color: Theme.text; font-size: 14px * Theme.s; horizontal-stretch: 1; vertical-alignment: center; }
+                        if (g.name == root.gov-current) : Text { text: "✓"; color: Theme.accent; font-size: 15px * Theme.s; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+        Label { text: "核心开关（至少保留一个）"; font-size: 13px * Theme.s; }
+        cl := Rectangle { vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ListView {
+                mouse-drag-pan-enabled: true;
+                width: cl.width; height: cl.height;
+                for i[idx] in root.cores : Rectangle {
+                    height: 42px * Theme.s;
+                    HorizontalLayout { padding-left: 12px * Theme.s; padding-right: 12px * Theme.s; spacing: 8px * Theme.s;
+                        Text { text: i.name; color: i.on ? Theme.text : Theme.text-dim; font-size: 14px * Theme.s; horizontal-stretch: 1; vertical-alignment: center; }
+                        Toggle { checked: i.on; toggled(v) => { root.toggle-core(idx, v); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component TerminalPage inherits Rectangle {
+    in property <string> output;
+    in property <string> cmd;
+    callback back();
+    callback run();
+    callback clear();
+    callback edit-cmd();
+    VerticalLayout {
+        padding: 12px * Theme.s; spacing: 6px * Theme.s;
+        TopBar { title: "本地终端"; back => { root.back(); } action-text: "清空"; action => { root.clear(); } }
+        tb := Rectangle { vertical-stretch: 1; border-radius: Theme.r-card; background: #0b0c10;
+            border-width: 1px; border-color: Theme.border; clip: true;
+            ScrollText { text: root.output; width: tb.width; height: tb.height; }
+        }
+        Card {
+            height: 46px * Theme.s;
+            HorizontalLayout { padding: 6px * Theme.s; spacing: 8px * Theme.s;
+                ic := Card { horizontal-stretch: 1; height: 34px * Theme.s; background: Theme.bg-2;
+                    Text { x: 10px * Theme.s; y: 0; width: ic.width - 20px * Theme.s; height: ic.height; vertical-alignment: center;
+                        text: root.cmd == "" ? "输入命令…" : root.cmd; color: root.cmd == "" ? Theme.text-dim : Theme.text; font-size: 13px * Theme.s; overflow: elide; }
+                    ta := TouchArea { clicked => { root.edit-cmd(); } }
+                }
+                Pill { text: "执行"; primary: true; clicked => { root.run(); } }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── Open-with ───────────────────────────
+component OpenWithPage inherits Rectangle {
+    in property <string> file-name;
+    callback cancel();
+    callback choose(string);
+    background: #00000066;
+    ow := Card {
+        x: (root.width - ow.width) / 2; y: (root.height - ow.height) / 2;
+        width: 360px * Theme.s; height: 190px * Theme.s;
+        VerticalLayout { padding: 14px * Theme.s; spacing: 10px * Theme.s;
+            Title { text: "选择打开方式"; }
+            Dim { text: root.file-name; overflow: elide; }
+            HorizontalLayout { spacing: 8px * Theme.s;
+                Pill { text: "文本"; clicked => { root.choose("text"); } }
+                Pill { text: "图片"; clicked => { root.choose("image"); } }
+                Pill { text: "视频/音频"; clicked => { root.choose("media"); } }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            Pill { text: "取消"; clicked => { root.cancel(); } }
+        }
+    }
+}
+
+// ─────────────────────────── Window ───────────────────────────
+// QuickSwitch long-press menu (used by the standalone qs-daemon; fullscreen so
+// it stacks above the LVGL desktop surface; driven by QS button navigation).
+export component QsRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> on: false;
+    in property <bool> danger: false;
+    callback clicked;
+    height: 42px;
+    horizontal-stretch: 1;
+    border-radius: Theme.r-small;
+    background: on ? Theme.accent : (ta.pressed ? Theme.card-2 : Theme.bg-2);
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Text {
+        text: root.label;
+        color: root.on ? Theme.accent-tx : (root.danger ? Theme.danger : Theme.text);
+        font-size: 14px;
+        font-weight: root.on ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+export component QsMenu inherits Window {
+    title: "QS";
+    width: 712px;
+    height: 400px;
+    background: #00000000;
+    in-out property <int> sel: 0;
+    in-out property <string> hint: "短按 QS 选择 · 长按 QS 确认";
+
+    callback choose(int);
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #00000055;
+    }
+    card := Rectangle {
+        x: (root.width - 300px) / 2;
+        y: (root.height - 322px) / 2;
+        width: 300px;
+        height: 322px;
+        background: Theme.card;
+        border-radius: Theme.r-card;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 7px;
+            Text {
+                text: "快捷菜单";
+                color: Theme.text;
+                font-size: 15px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                height: 24px;
+            }
+            QsRow { label: "退出桌面"; on: root.sel == 0; clicked => { root.choose(0); } }
+            QsRow { label: "重启桌面"; on: root.sel == 1; clicked => { root.choose(1); } }
+            QsRow { label: "切换桌面内核"; on: root.sel == 2; clicked => { root.choose(2); } }
+            QsRow { label: "息屏"; on: root.sel == 3; clicked => { root.choose(3); } }
+            QsRow { label: "关机"; on: root.sel == 4; danger: true; clicked => { root.choose(4); } }
+            QsRow { label: "取消"; on: root.sel == 5; clicked => { root.choose(-1); } }
+            Text {
+                text: root.hint;
+                color: Theme.text-dim;
+                font-size: 11px;
+                horizontal-alignment: center;
+                height: 18px;
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "StoryCam";
+    background: Theme.bg;
+    width: 712px;
+    height: 400px;
+
+    in-out property <int> dpi <=> Theme.dpi;
+    in-out property <int> style <=> Theme.style;
+    in-out property <int> screen: 0;
+    in-out property <string> clock: "";
+    in-out property <string> battery: "";
+
+    in-out property <float> brightness: 0.55;
+    in-out property <float> volume: 0.5;
+    in-out property <bool> autoscreen: false;
+
+    in-out property <string> file-path: "/mnt/media_rw/emulated/DCIM";
+    in-out property <[FileItem]> files: [];
+    in-out property <string> text-title: "";
+    in-out property <string> text-body: "";
+    in-out property <image> image-src;
+    in-out property <string> image-title: "";
+    in-out property <string> open-name: "";
+
+    in-out property <string> video-title: "";
+    in-out property <bool> video-playing: false;
+    in-out property <float> video-pos: 0.0;
+    in-out property <string> video-pos-label: "0:00";
+    in-out property <string> video-dur-label: "0:00";
+    in-out property <image> video-frame;
+
+    in-out property <[WifiItem]> wifi-list: [];
+    in-out property <[WifiItem]> wifi-saved: [];
+    in-out property <bool> wifi-scanning: false;
+    in-out property <bool> wifi-on: false;
+    in-out property <string> wifi-status: "未连接";
+    in-out property <string> wifi-psk: "";
+    in-out property <string> wifi-target-ssid: "";
+    in-out property <string> wifi-msg: "";
+    in-out property <int> wifi-dialog: 0;
+    in-out property <bool> wifi-show-psk: false;
+
+    in-out property <[InfoRow]> sysinfo: [];
+    in-out property <[TaskItem]> tasks: [];
+    in-out property <string> tasks-info: "";
+
+    in-out property <string> ai-prompt: "";
+    in-out property <string> ai-out: "";
+    in-out property <string> ai-status: "";
+
+    in-out property <string> rdp-host: "";
+    in-out property <string> rdp-user: "";
+    in-out property <string> rdp-pass: "";
+    in-out property <int> rdp-w: 1280;
+    in-out property <int> rdp-h: 720;
+
+    in-out property <bool> kb-visible: false;
+    in-out property <string> kb-target: "";
+    in-out property <bool> kb-shift: false;
+    in-out property <bool> kb-sym: false;
+
+    in-out property <bool> screen-off: false;
+
+    in-out property <int> kernel: 0;
+    in-out property <[BtItem]> bt-list: [];
+    in-out property <[BtItem]> bt-remembered: [];
+    in-out property <string> bt-status: "未连接";
+    in-out property <bool> bt-scanning: false;
+    in-out property <string> bt-msg: "";
+
+    in-out property <string> date: "";
+    in-out property <bool> dev-touches: false;
+    in-out property <bool> dev-fps: false;
+    in-out property <string> fps-text: "60 Hz";
+    in-out property <[TouchDot]> touch-dots: [];
+    in-out property <string> term-output: "本地终端 — 输入命令后点“执行”\n";
+    in-out property <string> term-cmd: "";
+    in-out property <[ModelItem]> cpu-govs: [];
+    in-out property <string> cpu-gov-current: "";
+    in-out property <[CoreItem]> cpu-cores: [];
+
+    callback open-app(int);
+    callback back();
+    callback set-brightness(float);
+    callback set-volume(float);
+    callback set-autoscreen(bool);
+    callback set-dpi(int);
+    callback set-style(int);
+    callback open-file(string);
+    callback open-with(string, string);
+    callback file-up();
+    callback player-toggle();
+    callback player-seek(float);
+    callback player-back10();
+    callback player-fwd10();
+    callback player-close();
+    callback wifi-scan();
+    callback wifi-toggle(bool);
+    callback wifi-connect(string, string);
+    callback wifi-forget(string);
+    callback wifi-off();
+    callback tasks-refresh();
+    callback task-kill(string);
+    callback power-action(string);
+    callback ai-send();
+    callback rdp-save();
+    callback rdp-connect();
+    callback kb-key(string);
+    callback kb-back();
+    callback kb-enter();
+    callback kb-hide();
+    callback bt-scan();
+    callback bt-pair(string);
+    callback bt-connect(string);
+    callback bt-disconnect(string);
+    callback bt-forget(string);
+    callback set-kernel(int);
+    callback set-dev-touches(bool);
+    callback set-dev-fps(bool);
+    callback term-run();
+    callback term-clear();
+    callback cpu-set-gov(string);
+    callback cpu-toggle-core(int, bool);
+
+    approot := Rectangle {
+        width: root.width; height: root.height;
+        background: Theme.bg;
+
+        if (screen == 0) : HomePage {
+            width: approot.width; height: approot.height;
+            clock: root.clock; date: root.date; battery: root.battery;
+            open(id) => { root.open-app(id); }
+            settings() => { root.open-app(1); }
+        }
+        if (screen == 1) : SettingsPage {
+            width: approot.width; height: approot.height;
+            brightness: root.brightness; volume: root.volume;
+            autoscreen: root.autoscreen; dpi-val: root.dpi; style-val: root.style;
+            kernel-val: root.kernel;
+            back => { root.back(); }
+            set-brightness(v) => { root.set-brightness(v); }
+            set-volume(v) => { root.set-volume(v); }
+            set-autoscreen(v) => { root.set-autoscreen(v); }
+            set-dpi(v) => { root.set-dpi(v); }
+            set-style(v) => { root.set-style(v); }
+            set-kernel(v) => { root.set-kernel(v); }
+            open(w) => { root.open-app(w); }
+        }
+        if (screen == 2) : FilesPage {
+            width: approot.width; height: approot.height;
+            path: root.file-path; items: root.files;
+            back => { root.back(); }
+            up => { root.file-up(); }
+            open(name) => { root.open-file(name); }
+        }
+        if (screen == 3) : ReaderPage {
+            width: approot.width; height: approot.height;
+            heading: root.text-title; body: root.text-body;
+            back => { root.back(); }
+        }
+        if (screen == 4) : ImagePage {
+            width: approot.width; height: approot.height;
+            heading: root.image-title; src: root.image-src;
+            back => { root.back(); }
+        }
+        if (screen == 5) : PlayerPage {
+            width: approot.width; height: approot.height;
+            heading: root.video-title; playing: root.video-playing; pos: root.video-pos;
+            pos-label: root.video-pos-label; dur-label: root.video-dur-label; frame: root.video-frame;
+            back => { root.player-close(); }
+            toggle => { root.player-toggle(); }
+            seek(v) => { root.player-seek(v); }
+            back10 => { root.player-back10(); }
+            fwd10 => { root.player-fwd10(); }
+        }
+        if (screen == 6) : WifiPage {
+            width: approot.width; height: approot.height;
+            items: root.wifi-list; saved: root.wifi-saved; scanning: root.wifi-scanning;
+            on: root.wifi-on; status: root.wifi-status;
+            msg: root.wifi-msg;
+            back => { root.back(); }
+            scan => { root.wifi-scan(); }
+            toggle(v) => { root.wifi-toggle(v); }
+            off => { root.wifi-off(); }
+            open-new(ssid, sec) => {
+                if (sec == "OPEN") {
+                    root.wifi-connect(ssid, "");
+                } else {
+                    root.wifi-target-ssid = ssid; root.wifi-psk = ""; root.wifi-show-psk = false;
+                    root.kb-target = "wifi"; root.kb-visible = true;
+                    root.screen = 17;
+                }
+            }
+            open-saved(ssid) => { root.wifi-target-ssid = ssid; root.screen = 18; }
+        }
+        if (screen == 17) : WifiPassPage {
+            width: approot.width; height: approot.height;
+            target: root.wifi-target-ssid; psk: root.wifi-psk; show-psk: root.wifi-show-psk;
+            back => { root.kb-visible = false; root.screen = 6; }
+            tap-field => { root.kb-target = "wifi"; root.kb-visible = true; }
+            toggle-eye => { root.wifi-show-psk = !root.wifi-show-psk; }
+            connect(ssid, psk) => { root.wifi-connect(ssid, psk); }
+        }
+        if (screen == 18) : WifiSavedPage {
+            width: approot.width; height: approot.height;
+            target: root.wifi-target-ssid;
+            back => { root.screen = 6; }
+            connect(ssid) => { root.wifi-connect(ssid, ""); }
+            forget(ssid) => { root.wifi-forget(ssid); }
+        }
+        if (screen == 7) : SysinfoPage {
+            width: approot.width; height: approot.height;
+            rows: root.sysinfo;
+            back => { root.back(); }
+        }
+        if (screen == 8) : TasksPage {
+            width: approot.width; height: approot.height;
+            items: root.tasks; info: root.tasks-info;
+            back => { root.back(); }
+            refresh => { root.tasks-refresh(); }
+            kill(pid) => { root.task-kill(pid); }
+        }
+        if (screen == 9) : AiPage {
+            width: approot.width; height: approot.height;
+            prompt: root.ai-prompt; out-text: root.ai-out; status: root.ai-status;
+            back => { root.back(); }
+            send => { root.ai-send(); }
+            edit-prompt => { root.kb-target = "ai"; root.kb-visible = true; }
+        }
+        if (screen == 10) : RdpPage {
+            width: approot.width; height: approot.height;
+            host: root.rdp-host; user: root.rdp-user; pass: root.rdp-pass; w: root.rdp-w; h: root.rdp-h;
+            back => { root.back(); }
+            save => { root.rdp-save(); }
+            connect => { root.rdp-connect(); }
+            edit(field) => { root.kb-target = field; root.kb-visible = true; }
+        }
+        if (screen == 11) : PowerPage {
+            width: approot.width; height: approot.height;
+            back => { root.back(); }
+            action(a) => { root.power-action(a); }
+        }
+        if (screen == 12) : OpenWithPage {
+            width: approot.width; height: approot.height;
+            file-name: root.open-name;
+            cancel => { root.back(); }
+            choose(k) => { root.open-with(root.open-name, k); }
+        }
+        if (screen == 13) : BtPage {
+            width: approot.width; height: approot.height;
+            items: root.bt-list; remembered: root.bt-remembered;
+            scanning: root.bt-scanning; status: root.bt-status; msg: root.bt-msg;
+            back => { root.back(); }
+            scan => { root.bt-scan(); }
+            pair(a) => { root.bt-pair(a); }
+            connect(a) => { root.bt-connect(a); }
+            disconnect(a) => { root.bt-disconnect(a); }
+            forget(a) => { root.bt-forget(a); }
+        }
+        if (screen == 14) : DevPage {
+            width: approot.width; height: approot.height;
+            show-touches: root.dev-touches; show-fps: root.dev-fps;
+            back => { root.back(); }
+            set-touches(v) => { root.set-dev-touches(v); }
+            set-fps(v) => { root.set-dev-fps(v); }
+            open-terminal => { root.open-app(15); }
+            open-cpu => { root.open-app(16); }
+        }
+        if (screen == 16) : CpuPage {
+            width: approot.width; height: approot.height;
+            govs: root.cpu-govs; gov-current: root.cpu-gov-current; cores: root.cpu-cores;
+            back => { root.back(); }
+            set-gov(g) => { root.cpu-set-gov(g); }
+            toggle-core(n, v) => { root.cpu-toggle-core(n, v); }
+        }
+        if (screen == 15) : TerminalPage {
+            width: approot.width; height: approot.height;
+            output: root.term-output; cmd: root.term-cmd;
+            back => { root.back(); }
+            run => { root.term-run(); }
+            clear => { root.term-clear(); }
+            edit-cmd => { root.kb-target = "term"; root.kb-visible = true; }
+        }
+
+        if (dev-touches) : Rectangle {
+            width: approot.width; height: approot.height;
+            for d in touch-dots : Rectangle {
+                x: d.x * approot.width - 9px * Theme.s;
+                y: d.y * approot.height - 9px * Theme.s;
+                width: 18px * Theme.s; height: 18px * Theme.s;
+                border-radius: 9px * Theme.s;
+                background: #ff408180;
+                border-width: 1px; border-color: #ffffff88;
+            }
+        }
+        if (dev-fps) : Rectangle {
+            x: approot.width - 92px * Theme.s; y: 8px * Theme.s;
+            width: 84px * Theme.s; height: 22px * Theme.s;
+            border-radius: Theme.r-small; background: #00000088;
+            Text { text: root.fps-text; color: #4caf50; font-size: 11px * Theme.s; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+        }
+
+        if (screen-off) : Rectangle {
+            width: approot.width; height: approot.height;
+            background: #000000;
+        }
+
+        if (kb-visible) : kbox := Rectangle {
+            width: approot.width; height: 174px * Theme.s;
+            y: approot.height - self.height;
+            background: #00000055;
+            Keyboard {
+                x: 6px * Theme.s; y: 2px * Theme.s;
+                width: kbox.width - 12px * Theme.s; height: kbox.height - 4px * Theme.s;
+                shift: root.kb-shift;
+                sym: root.kb-sym;
+                toggle-shift => { root.kb-shift = !root.kb-shift; }
+                toggle-sym => { root.kb-sym = !root.kb-sym; }
+                key(ch) => { root.kb-key(ch); }
+                del => { root.kb-back(); }
+                enter => { root.kb-enter(); }
+                hide => { root.kb-hide(); }
+            }
+        }
+    }
+}

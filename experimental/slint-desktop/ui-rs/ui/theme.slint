@@ -1,0 +1,154 @@
+// Theme + metrics for the StoryCam desktop.
+export global Theme {
+    in-out property <int> style: 0;
+    in-out property <int> dpi: 1;
+    out property <float> s: dpi == 0 ? 0.82 : (dpi == 2 ? 1.18 : 1.0);
+    out property <length> r-outer: 24px;
+    out property <length> r-card: 14px * s;
+    out property <length> r-small: 9px * s;
+
+    out property <color> bg:        style == 1 ? #eef1f5 : #101116;
+    out property <color> bg-2:      style == 1 ? #e4e8ef : #171922;
+    out property <color> card:      style == 1 ? #ffffff : #202230;
+    out property <color> card-2:    style == 1 ? #f6f8fb : #262938;
+    out property <color> text:      style == 1 ? #1b1d22 : #eaecf3;
+    out property <color> text-dim:  style == 1 ? #6b7280 : #8f95a8;
+    out property <color> border:    style == 1 ? #dfe3ea : #333747;
+    out property <color> accent:    style == 1 ? #0078d4 : #5b8def;
+    out property <color> accent-tx: #ffffff;
+    out property <color> danger:    style == 1 ? #c4314b : #ff5d6c;
+    out property <color> success:   style == 1 ? #107c10 : #4cc38a;
+    out property <color> track:     style == 1 ? #e6e9ef : #2b2f3e;
+    out property <color> key:       style == 1 ? #f2f4f8 : #2a2e3d;
+    out property <color> key-press: style == 1 ? #dfe6f5 : #3a4056;
+}
+
+export component Card inherits Rectangle {
+    background: Theme.card;
+    border-radius: Theme.r-card;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+export component Title inherits Text {
+    color: Theme.text;
+    font-size: 17px * Theme.s;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: 14px * Theme.s;
+    vertical-alignment: center;
+}
+
+export component Dim inherits Text {
+    color: Theme.text-dim;
+    font-size: 12px * Theme.s;
+    vertical-alignment: center;
+}
+
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 34px * Theme.s;
+    min-width: 64px * Theme.s;
+    border-radius: Theme.r-small;
+    background: !enabled ? Theme.card-2 : (ta.pressed ? Theme.accent.with-alpha(0.8) : (primary ? Theme.accent : Theme.card-2));
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border;
+    opacity: enabled ? 1.0 : 0.5;
+    ta := TouchArea { clicked => { if (root.enabled) { root.clicked(); } } }
+    Text {
+        text: root.text;
+        color: root.primary ? Theme.accent-tx : Theme.text;
+        font-size: 13px * Theme.s;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        x: 14px * Theme.s; y: 0;
+        width: root.width - 28px * Theme.s;
+        height: root.height;
+    }
+}
+
+export component Slider inherits Rectangle {
+    in-out property <float> value: 0.5;
+    callback changed(float);
+    height: 24px * Theme.s;
+    background: transparent;
+    ta := TouchArea {
+        moved => {
+            root.value = Math.max(0.0, Math.min(1.0, self.mouse-x / self.width));
+            root.changed(root.value);
+        }
+        clicked => {
+            root.value = Math.max(0.0, Math.min(1.0, self.mouse-x / self.width));
+            root.changed(root.value);
+        }
+    }
+    Rectangle {
+        x: 0; y: (root.height - 6px * Theme.s) / 2;
+        width: root.width; height: 6px * Theme.s;
+        border-radius: 3px * Theme.s;
+        background: Theme.track;
+    }
+    Rectangle {
+        x: 0; y: (root.height - 6px * Theme.s) / 2;
+        width: root.width * root.value; height: 6px * Theme.s;
+        border-radius: 3px * Theme.s;
+        background: Theme.accent;
+    }
+    Rectangle {
+        x: root.width * root.value - 9px * Theme.s;
+        y: (root.height - 18px * Theme.s) / 2;
+        width: 18px * Theme.s; height: 18px * Theme.s;
+        border-radius: 9px * Theme.s;
+        background: Theme.text;
+        border-width: 2px * Theme.s;
+        border-color: Theme.accent;
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+    width: 46px * Theme.s; height: 26px * Theme.s;
+    border-radius: 13px * Theme.s;
+    background: checked ? Theme.accent : Theme.track;
+    animate background { duration: 120ms; }
+    ta := TouchArea { clicked => { root.checked = !root.checked; root.toggled(root.checked); } }
+    Rectangle {
+        y: 3px * Theme.s;
+        x: root.checked ? root.width - 23px * Theme.s : 3px * Theme.s;
+        width: 20px * Theme.s; height: 20px * Theme.s;
+        border-radius: 10px * Theme.s;
+        background: #ffffff;
+        animate x { duration: 120ms; }
+    }
+}
+
+export component TopBar inherits Rectangle {
+    in property <string> title;
+    in property <bool> show-back: true;
+    in-out property <string> action-text: "";
+    callback back;
+    callback action;
+    height: 46px * Theme.s;
+    background: transparent;
+    HorizontalLayout {
+        spacing: 8px * Theme.s;
+        if (root.show-back) : Rectangle {
+            width: 34px * Theme.s; height: 34px * Theme.s;
+            border-radius: Theme.r-small;
+            background: ta2.pressed ? Theme.card-2 : transparent;
+            Text { text: "‹"; color: Theme.text; font-size: 24px * Theme.s; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+            ta2 := TouchArea { clicked => { root.back(); } }
+        }
+        Title { text: root.title; horizontal-stretch: 1; }
+        if (root.action-text != "") : Pill { text: root.action-text; primary: false; clicked => { root.action(); } }
+    }
+}

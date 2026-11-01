@@ -1,0 +1,9 @@
+[build]
+# Build under a space-free path: rustc's Windows linker invocation chokes on
+# spaces in the object paths when it falls back to response files.
+target-dir = "C:\\bt"
+
+[target.aarch64-unknown-linux-gnu]
+# zl.exe is a tiny wrapper that forwards rustc's link line to `zig cc
+# -target aarch64-linux-gnu.2.35`, filtering a flag lld-on-zig rejects.
+linker = "C:\\zig\\zl.exe"

@@ -1,0 +1,28 @@
+[package]
+name = "storycam-ui"
+version = "0.1.0"
+edition = "2021"
+description = "StoryCam desktop UI (Slint, software renderer) for DJI Action 5 Pro"
+
+[[bin]]
+name = "storycam-ui"
+path = "src/main.rs"
+
+[[bin]]
+name = "qs-daemon"
+path = "src/qs.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[dependencies]
+slint = { version = "=1.16.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+fontique = { version = "=0.8.0", features = ["fontconfig-dlopen"] }
+libc = "0.2"
+
+[build-dependencies]
+slint-build = "=1.16.1"
