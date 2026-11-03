@@ -195,11 +195,12 @@ component HomePage inherits Rectangle {
                 Flickable {
                     interactive: true;
                     viewport-width: self.width;
-                    viewport-height: 260px * Theme.s;
+                    viewport-height: 310px * Theme.s;
                     col := VerticalLayout {
                         width: hl.width; spacing: 2px * Theme.s;
                         NavRow { label: "🗂  文件管理"; clicked => { root.open(2); } }
                         NavRow { label: "🌐  浏览器"; clicked => { root.open(100); } }
+                        NavRow { label: "子系统 · 实验性"; clicked => { root.open(19); } }
                         NavRow { label: "📊  任务管理"; clicked => { root.open(8); } }
                         NavRow { label: "🤖  AI 对话"; clicked => { root.open(9); } }
                         NavRow { label: "💻  远程桌面"; clicked => { root.open(10); } }
@@ -882,6 +883,7 @@ export component QsMenu inherits Window {
     height: 400px;
     background: #00000000;
     in-out property <int> sel: 0;
+    in property <string> exit-label: "退出桌面";
     in-out property <string> hint: "短按 QS 选择 · 长按 QS 确认";
 
     callback choose(int);
@@ -911,7 +913,7 @@ export component QsMenu inherits Window {
                 horizontal-alignment: center;
                 height: 24px;
             }
-            QsRow { label: "退出桌面"; on: root.sel == 0; clicked => { root.choose(0); } }
+            QsRow { label: root.exit-label; on: root.sel == 0; clicked => { root.choose(0); } }
             QsRow { label: "重启桌面"; on: root.sel == 1; clicked => { root.choose(1); } }
             QsRow { label: "切换桌面内核"; on: root.sel == 2; clicked => { root.choose(2); } }
             QsRow { label: "息屏"; on: root.sel == 3; clicked => { root.choose(3); } }
@@ -1009,6 +1011,8 @@ export component AppWindow inherits Window {
     in-out property <string> term-cmd: "";
     in-out property <[ModelItem]> cpu-govs: [];
     in-out property <string> cpu-gov-current: "";
+    in-out property <string> debian-status: "";
+    callback debian-action(string);
     in-out property <[CoreItem]> cpu-cores: [];
 
     callback open-app(int);
@@ -1209,6 +1213,37 @@ export component AppWindow inherits Window {
             back => { root.back(); }
             set-gov(g) => { root.cpu-set-gov(g); }
             toggle-core(n, v) => { root.cpu-toggle-core(n, v); }
+        }
+        if (screen >= 19 && screen <= 22) : Rectangle {
+            VerticalLayout {
+                padding: 12px * Theme.s; spacing: 8px * Theme.s;
+                TopBar { title: root.screen == 19 ? "子系统 · 实验性" : (root.screen == 21 ? "Debian 设置" : (root.screen == 22 ? "迁移 Debian" : "Debian")); back => { root.screen = root.screen == 19 ? 0 : (root.screen == 20 ? 19 : 20); } }
+                if (root.screen == 19) : Card { height: 56px * Theme.s;
+                    NavRow { label: "Debian"; value: "原生 ARM64"; clicked => { root.open-app(20); } }
+                }
+                if (root.screen == 20) : HorizontalLayout {
+                    height: 44px * Theme.s; spacing: 8px * Theme.s;
+                    Seg { text: "启动"; clicked => { root.debian-action("launch"); } }
+                    Seg { text: "设置"; clicked => { root.open-app(21); } }
+                    Seg { text: "迁移"; clicked => { root.open-app(22); } }
+                    Seg { text: "刷新"; clicked => { root.debian-action("status"); } }
+                }
+                if (root.screen == 21) : VerticalLayout {
+                    spacing: 4px * Theme.s;
+                    Card { height: 40px * Theme.s; NavRow { label: "核心配置 (all / little / big)"; clicked => { root.debian-action("cores"); } } }
+                    Card { height: 40px * Theme.s; NavRow { label: "调度策略"; clicked => { root.debian-action("governor"); } } }
+                    Card { height: 40px * Theme.s; NavRow { label: "最高频率 MHz (0=不限)"; clicked => { root.debian-action("mhz"); } } }
+                    Card { height: 40px * Theme.s; NavRow { label: "Swap GiB (默认4)"; clicked => { root.debian-action("swap"); } } }
+                }
+                if (root.screen == 22) : Card { height: 56px * Theme.s;
+                    NavRow { label: "开始迁移到另一存储"; value: "校验后切换"; clicked => { root.debian-action("migrate"); } }
+                }
+                Flickable {
+                    vertical-stretch: 1; viewport-width: self.width; viewport-height: ds.preferred-height;
+                    ds := Text { text: root.debian-status; color: Theme.text-dim; font-size: 12px * Theme.s; width: parent.width; wrap: word-wrap; }
+                }
+                Dim { text: "下次启动生效，退出恢复。运行时长按QS 3秒返回桌面。"; }
+            }
         }
         if (screen == 15) : TerminalPage {
             width: approot.width; height: approot.height;

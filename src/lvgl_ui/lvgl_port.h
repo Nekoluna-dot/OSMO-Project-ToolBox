@@ -8,6 +8,7 @@ uint32_t lvgl_port_millis(void);
 int lvgl_port_init(const char *title);
 void lvgl_port_poll(void);
 void lvgl_port_suspend(void);         /* unmap desktop and close touch fd */
+void lvgl_port_menu_input(int pause); /* release raw touch to QS without unmapping */
 int lvgl_port_resume(void);           /* remap and exclusively reacquire touch */
 int lvgl_port_is_suspended(void);     /* 1 = 已交出屏幕（不读触摸） */
 void lvgl_port_close(void);

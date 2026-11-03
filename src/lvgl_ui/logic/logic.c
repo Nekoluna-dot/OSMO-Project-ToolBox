@@ -862,6 +862,9 @@ void logic_card(int id)
         restore_stock();     /* restore stock weston + DJI */
         g_run = 0;
         break;
+    case CARD_SUBSYSTEM:
+        ui_show_subsystem();
+        break;
     case CARD_SETTINGS:
         ui_show_settings();
         break;
@@ -878,6 +881,20 @@ void logic_card(int id)
         ui_show_tools();     /* 「更多」就是系统功能列表（雷达/对话已移除） */
         break;
     }
+}
+
+void logic_debian_start(void)
+{
+    if (sess) return;
+    if (screen_off) logic_screen_on();
+    lvgl_port_suspend();
+    pid_t pid = fork();
+    if (pid == 0) {
+        execl("/bin/sh", "sh", SC "/debian-control.sh", "launch", (char *)NULL);
+        _exit(127);
+    }
+    if (pid < 0) { lvgl_port_resume(); return; }
+    sess = pid;
 }
 
 void logic_browser_open(void)
@@ -897,6 +914,8 @@ void logic_browser_open(void)
 
 void logic_poll(void)
 {
+    int qs_menu = access("/tmp/storycam-qs-menu", F_OK) == 0;
+    lvgl_port_menu_input(qs_menu);
     /* Reap everything we spawned: the browser session and the WiFi scripts. */
     int st;
     pid_t p;
@@ -925,7 +944,7 @@ void logic_poll(void)
     /* auto screen off, and wake on the next touch (that tap is swallowed).
      * Never while a browser session owns the screen: the desktop is suspended
      * then, so it would neither see the wake tap nor be able to relight it. */
-    if (ac_sec > 0 && !sess) {
+    if (ac_sec > 0 && !sess && !qs_menu) {
         int64_t idle = lvgl_port_idle_ms();
         if (!screen_off && idle >= (int64_t)ac_sec * 1000) logic_screen_off();
         else if (screen_off && idle < 200)                 logic_screen_on();

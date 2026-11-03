@@ -9,3 +9,8 @@ release/
 
 # 工具链（169MB，按需下载：scripts/get-toolchain.ps1）
 tools/zig-*/
+
+# Python bytecode and private device provisioning data
+__pycache__/
+*.py[cod]
+.private/

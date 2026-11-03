@@ -1,0 +1,19 @@
+[Unit]
+Description=Experimental StoryCam Debian desktop
+After=init_display.service
+PartOf=desktop-ui.service
+
+[Service]
+Type=simple
+ExecStart=/bin/sh /mnt/media_rw/emulated/StoryCam/debian-control.sh run
+ExecStop=/bin/sh /mnt/media_rw/emulated/StoryCam/debian-control.sh request-stop
+SuccessExitStatus=143 SIGTERM
+ExecStopPost=/bin/sh /mnt/media_rw/emulated/StoryCam/debian-control.sh recover
+KillMode=control-group
+# SIGTERM first goes to the supervisor, allowing orderly swap/namespace cleanup.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+StandardOutput=append:/run/storycam-debian-session.log
+StandardError=append:/run/storycam-debian-session.log
+User=root
+Group=root

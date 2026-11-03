@@ -6,7 +6,7 @@
 extern int g_run;
 extern int g_restore;   /* set once kiosk-exit has been kicked off */
 
-enum { CARD_CAMERA, CARD_SETTINGS, CARD_BROWSER, CARD_GALLERY, CARD_TOOLS, CARD_MORE };
+enum { CARD_CAMERA, CARD_SETTINGS, CARD_BROWSER, CARD_GALLERY, CARD_TOOLS, CARD_MORE, CARD_SUBSYSTEM };
 
 /* WiFi scan result (best signal per SSID, sorted by the scan script). */
 struct wifi_net {
@@ -23,6 +23,7 @@ void logic_card(int id);
 /* Browser has a single mode: windowed Chrome (its own toolbar is the address
  * bar) plus the standalone on-screen keyboard. */
 void logic_browser_open(void);
+void logic_debian_start(void);
 void logic_poll(void);                  /* reap finished sessions + WiFi polling */
 
 /* ---------- WiFi: shell backends + result-file polling (never blocks on them) ---------- */

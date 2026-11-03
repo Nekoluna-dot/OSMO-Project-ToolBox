@@ -42,6 +42,7 @@ static const struct entry NAV[] = {
     { "03", "Chromium",   "", CARD_BROWSER  },
     { "04", "文件管理",   "", CARD_GALLERY  },
     { "05", "更多",       "", CARD_MORE     },
+    { "06", "子系统",     "", CARD_SUBSYSTEM },
 };
 #define NNAV ((int)(sizeof NAV / sizeof NAV[0]))
 

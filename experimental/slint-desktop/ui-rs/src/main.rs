@@ -551,6 +551,13 @@ fn bt_scan_impl(ui: &AppWindow) {
     });
 }
 
+fn debian_status(ui: &AppWindow) {
+    let s = if Path::new(&format!("{}/debian-enabled", SC)).exists() {
+        run_sh(&format!("{}/debian-control.sh", SC), &["status"])
+    } else { "未安装：请在电脑运行 scripts/install-debian.py".to_string() };
+    ui.set_debian_status(SharedString::from(s));
+}
+
 fn run_while_hidden(ui: &AppWindow, script: &str, args: &[&str]) {
     // The browser (seat-proxy) and OSK map their own surfaces AFTER the desktop
     // window, so they stack on top naturally — no need to hide/show the desktop
@@ -664,6 +671,7 @@ fn main() {
             let ui = match uiw.upgrade() { Some(u) => u, None => return };
             match id {
                 1 => { secondary_refresh(&ui); ui.set_screen(1); }
+                19..=22 => { debian_status(&ui); ui.set_screen(id); }
                 2 => { let d = ui.get_file_path().to_string(); list_dir(&ui, &d); ui.set_screen(2); }
                 6 => { refresh_wifi_status(&ui); load_wifi_saved(&ui); ui.set_screen(6); }
                 7 => { load_sysinfo(&ui); ui.set_screen(7); }
@@ -699,6 +707,28 @@ fn main() {
         ui.on_set_autoscreen(move |b| {
             cfg_set("autoscreen", if b { "1" } else { "0" });
             if let Some(ui) = uiw.upgrade() { ui.set_autoscreen(b); }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_debian_action(move |action| {
+            let Some(ui) = weak.upgrade() else { return };
+            if !Path::new(&format!("{}/debian-enabled", SC)).exists() { debian_status(&ui); return; }
+            let action = action.to_string();
+            let weak = ui.as_weak();
+            ui.set_debian_status(SharedString::from("操作中，请勿断电或拔卡…"));
+            std::thread::spawn(move || {
+                let args: Vec<&str> = match action.as_str() {
+                    "cores" | "governor" | "mhz" | "swap" => vec!["cycle", &action],
+                    "launch" => vec!["launch"],
+                    "migrate" => vec!["migrate"],
+                    _ => vec!["status"],
+                };
+                let _ = run_sh(&format!("{}/debian-control.sh", SC), &args);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak.upgrade() { debian_status(&ui); }
+                });
+            });
         });
     }
     {
@@ -1146,6 +1176,7 @@ fn main() {
                 let mut buf = [0u8; 24];
                 loop {
                     if f.read_exact(&mut buf).is_err() { break; }
+                    if Path::new("/run/storycam-debian/running").exists() || Path::new("/tmp/storycam-qs-menu").exists() { down = false; track = [-1; 8]; continue; }
                     let typ = u16::from_ne_bytes([buf[16], buf[17]]);
                     let code = u16::from_ne_bytes([buf[18], buf[19]]);
                     let val = i32::from_ne_bytes([buf[20], buf[21], buf[22], buf[23]]);

@@ -16,9 +16,15 @@ def main():
     p.add_argument('--qs', action='store_true', help='install and enable QS for desktop sessions')
     p.add_argument('--browser', action='store_true', help='install browser/OSK integration')
     p.add_argument('--chrome', type=Path, help='local Chrome directory (used if device has no Chrome)')
+    p.add_argument('--debian', action='store_true', help='opt in to the new Debian subsystem (16 GiB)')
+    p.add_argument('--rootfs', type=Path, help='PC-built Debian ARM64 desktop rootfs archive')
+    p.add_argument('--storage', choices=['sd', 'internal'], help='Debian storage; default SD')
+    p.add_argument('--yes', action='store_true', help='noninteractive; only selected components are installed')
     args = p.parse_args()
-    if not (args.rust or args.qs or args.browser):
-        p.error('specify --rust, --qs and/or --browser')
+    if not args.yes and not args.debian:
+        args.debian = input('Install experimental Debian subsystem? [y/N]: ').strip().lower() == 'y'
+    if not (args.rust or args.qs or args.browser or args.debian):
+        p.error('specify --rust, --qs, --browser and/or --debian')
     chrome = args.chrome or ROOT.parent / 'Action-Desktop' / 'payload' / 'chrome'
     for name, enabled in (('storycam-ui', args.rust), ('qs-daemon', args.qs)):
         if enabled and not (ROOT / 'dist' / name).is_file():
@@ -44,7 +50,7 @@ def main():
         adb('push', str(src), dst)
     if shell('id -u') != '0':
         raise RuntimeError('root ADB required')
-    if shell('systemctl is-active desktop-ui || true') == 'active':
+    if (args.rust or args.qs or args.browser) and shell('systemctl is-active desktop-ui || true') == 'active':
         raise RuntimeError('stop desktop-ui before installing; back up your existing files first')
     if shell(f'test -f {SC}/lvgl-ui && echo yes || true') != 'yes':
         raise RuntimeError('install the existing LVGL deployment first')
@@ -66,6 +72,16 @@ def main():
         push(ROOT / 'device' / 'kiosk-exit.sh', f'{SC}/kiosk-exit.sh')
         shell(f'chmod 755 {SC}/bin/desktop-ui-run.sh {SC}/kiosk-exit.sh')
         print('Optional components installed; desktop selection is unchanged.')
+    if args.debian:
+        import sys
+        cmd = [sys.executable, str(ROOT / 'scripts' / 'install-debian.py'), '--adb', args.adb, '--serial', args.serial, '--yes']
+        if args.rootfs:
+            cmd += ['--rootfs', str(args.rootfs)]
+        storage = args.storage
+        if storage is None and not args.yes:
+            storage = 'internal' if input('Debian storage: SD [default] / internal: ').strip() == 'internal' else 'sd'
+        cmd += ['--storage', storage or 'sd']
+        subprocess.run(cmd, check=True)
     if args.browser:
         base = ROOT / 'experimental' / 'browser'
         for name in ('browser-session.sh', 'osk-session.sh', 'browser-test-page.html', 'osk', 'wayland-seat-proxy'):

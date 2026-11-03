@@ -29,7 +29,7 @@ static struct wl_surface *surf;
 static struct xdg_surface *xsurf;
 static struct xdg_toplevel *top;
 static char win_title[64];
-static int configured, dead, suspended, pending, tfd = -1;
+static int configured, dead, suspended, pending, menu_paused, tfd = -1;
 static int64_t last_touch_ms;           /* for the auto screen-off idle timer */
 static struct { struct wl_buffer *buf; void *map; int busy; } frames[3];
 static lv_color_t *pixels;      /* LVGL draw buffer: holds one dirty area, packed */
@@ -300,6 +300,21 @@ void lvgl_port_suspend(void)
 
 int lvgl_port_is_suspended(void) { return suspended; }
 
+void lvgl_port_menu_input(int pause)
+{
+    if (suspended) return;
+    if (pause && !menu_paused) {
+        if (tfd >= 0) { ioctl(tfd, EVIOCGRAB, 0); close(tfd); tfd = -1; }
+        lv_indev_enable(indev, false);
+        menu_paused = 1;
+    } else if (!pause && menu_paused && grab_touch() == 0) {
+        lv_indev_reset(indev, NULL);
+        lv_indev_enable(indev, true);
+        last_touch_ms = (int64_t)lvgl_port_millis();
+        menu_paused = 0;
+    }
+}
+
 int lvgl_port_resume(void)
 {
     if (dead) return -1;
@@ -432,7 +447,7 @@ void lvgl_port_poll(void)
     /* While a browser session owns the screen the keyboard must keep the touch
      * device: never re-grab here, or the OSK goes deaf and the browser becomes
      * untouchable (exit button included). */
-    if (suspended) return;
+    if (suspended || menu_paused) return;
 
     /* If the touch device could not be grabbed at start-up (an orphaned
      * lvgl-ui may still hold it), keep retrying: otherwise the desktop would

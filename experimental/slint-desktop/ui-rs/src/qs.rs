@@ -1,10 +1,9 @@
 // qs-daemon: standalone QuickSwitch (QS) button service.
 // Runs as its own systemd unit while the desktop is up, independent of the UI
 // kernel (lvgl-ui / storycam-ui).
-//   QS   (0x163) long press 3s   -> open the menu
-//   in the menu:  QS short press   -> next item
-//                 PHOTO (0x165) short press -> confirm
-//   12s idle -> cancel.  Short QS no longer toggles the screen.
+//   QS (0x165) long press 3s -> open the menu; short press -> screen toggle
+//   in the menu: QS short press -> next item; PHOTO (0x163) -> confirm
+//   Touch selection and 12s idle cancel both close the menu.
 slint::include_modules!();
 
 use std::fs::File;
@@ -80,9 +79,62 @@ fn toggle_screen() {
     }
 }
 
+// Debian releases its raw main-screen grab while this menu is visible.
+struct MenuTouch {
+    file: File, slot: usize, xs: [i32; 32], ys: [i32; 32],
+    ids: [i32; 32], down: bool, pos: (f32, f32),
+}
+impl MenuTouch {
+    fn open() -> Option<Self> {
+        use std::os::unix::fs::OpenOptionsExt;
+        for i in 0..64 {
+            let name = std::fs::read_to_string(format!("/sys/class/input/event{i}/device/name")).unwrap_or_default();
+            if name.trim() != "cyttsp5_mt" && name.trim() != "fts_ts_3269" { continue; }
+            if let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(format!("/dev/input/event{i}")) {
+                return Some(Self { file, slot: 0, xs: [0; 32], ys: [0; 32], ids: [-1; 32], down: false, pos: (0.0, 0.0) });
+            }
+        }
+        None
+    }
+    fn poll(&mut self, m: &QsMenu) {
+        use slint::platform::{WindowEvent, PointerEventButton};
+        let mut b = [0u8; 24];
+        while let Ok(24) = self.file.read(&mut b) {
+            let typ = u16::from_ne_bytes([b[16], b[17]]);
+            let code = u16::from_ne_bytes([b[18], b[19]]);
+            let v = i32::from_ne_bytes([b[20], b[21], b[22], b[23]]);
+            if typ == 3 {
+                match code {
+                    0x2f => self.slot = (v as usize).min(31),
+                    0x39 => self.ids[self.slot] = v,
+                    0x35 => self.xs[self.slot] = v,
+                    0x36 => self.ys[self.slot] = v,
+                    _ => {}
+                }
+            } else if typ == 0 && code == 0 {
+                let active = self.ids.iter().position(|id| *id >= 0);
+                if let Some(i) = active { self.pos = (self.ys[i] as f32, 400.0 - self.xs[i] as f32); }
+                let position = slint::LogicalPosition::new(self.pos.0, self.pos.1);
+                match (self.down, active.is_some()) {
+                    (false, true) => m.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left }),
+                    (true, false) => m.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left }),
+                    (true, true) => m.window().dispatch_event(WindowEvent::PointerMoved { position }),
+                    _ => {}
+                }
+                self.down = active.is_some();
+            }
+        }
+    }
+}
+
 // Button-driven menu. rx delivers (code, value) events.
 fn show_menu(rx: &Arc<Mutex<mpsc::Receiver<(u16, i32)>>>) -> i32 {
+    let guest = std::path::Path::new("/run/storycam-debian/running").exists();
+    let _ = std::fs::write("/tmp/storycam-qs-menu", "1");
+    if guest { let _ = std::fs::write("/run/storycam-debian/control/qs-menu", "1"); }
+    let mut touch = MenuTouch::open();
     let menu = QsMenu::new().unwrap();
+    if guest { menu.set_exit_label(slint::SharedString::from("退出子系统")); }
     menu.window().set_size(slint::PhysicalSize::new(712, 400));
     let _ = menu.window().set_fullscreen(true);
     menu.set_hint(slint::SharedString::from("短按 QS 选择 · 短按拍照键确认".to_string()));
@@ -95,6 +147,16 @@ fn show_menu(rx: &Arc<Mutex<mpsc::Receiver<(u16, i32)>>>) -> i32 {
     // the QS key that opened the menu is still held: swallow its release
     let swallow = Arc::new(Mutex::new(true));
 
+    // Touch selection must end the same event loop as button selection.
+    // In particular, cancel emits -1 rather than a row index.
+    {
+        let result = result.clone();
+        menu.on_choose(move |choice| {
+            *result.lock().unwrap() = choice;
+            let _ = slint::quit_event_loop();
+        });
+    }
+    let timer = slint::Timer::default();
     {
         let result = result.clone();
         let sel = sel.clone();
@@ -104,9 +166,9 @@ fn show_menu(rx: &Arc<Mutex<mpsc::Receiver<(u16, i32)>>>) -> i32 {
         let swallow = swallow.clone();
         let rx = Arc::clone(rx);
         let mw = menu.as_weak();
-        let timer = slint::Timer::default();
         timer.start(slint::TimerMode::Repeated, Duration::from_millis(80), move || {
             let now = Instant::now();
+            if let (Some(t), Some(m)) = (touch.as_mut(), mw.upgrade()) { t.poll(&m); }
             let mut did = false;
             loop {
                 match rx.lock().unwrap().try_recv() {
@@ -150,15 +212,21 @@ fn show_menu(rx: &Arc<Mutex<mpsc::Receiver<(u16, i32)>>>) -> i32 {
                 let _ = slint::quit_event_loop();
             }
         });
-        std::mem::forget(timer);
     }
 
     let _ = menu.run();
+    timer.stop();
+    let _ = menu.hide();
+    let _ = std::fs::remove_file("/tmp/storycam-qs-menu");
+    if guest { let _ = std::fs::remove_file("/run/storycam-debian/control/qs-menu"); }
     let out = *result.lock().unwrap();
+    eprintln!("qs: menu closed choice={out}");
     out
 }
 
 fn main() {
+    let _ = std::fs::remove_file("/tmp/storycam-qs-menu");
+    let _ = std::fs::remove_file("/run/storycam-debian/control/qs-menu");
     if std::env::var("QS_TEST").is_ok() {
         let (_tx, rx) = mpsc::channel::<(u16, i32)>();
         let rx = Arc::new(Mutex::new(rx));
@@ -203,6 +271,9 @@ fn main() {
                 skip_until_release = true;
                 wake();
                 match show_menu(&rx) {
+                    0 if std::path::Path::new("/run/storycam-debian/running").exists() => {
+                        run_sh("systemctl stop --no-block storycam-debian");
+                    }
                     0 => {
                         run_outside(&format!("systemctl stop desktop-ui; sh {}/kiosk-exit.sh >/tmp/qs.log 2>&1", SC));
                         std::thread::sleep(Duration::from_millis(700));
