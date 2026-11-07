@@ -32,7 +32,7 @@ printf '#!/bin/sh\nexit 101\n' > "$root/usr/sbin/policy-rc.d"
 chmod 755 "$root/usr/sbin/policy-rc.d"
 run() { chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive "$@"; }
 run apt-get -o Acquire::Retries=3 update
-run apt-get install -y --no-install-recommends xfce4-session xfwm4 xfdesktop4 xfce4-panel thunar xfce4-terminal xwayland weston dbus-x11 x11-xserver-utils xinput xdotool onboard fonts-noto-cjk python3 python3-xlib pulseaudio-utils ca-certificates chromium
+run apt-get install -y --no-install-recommends xfce4-session xfwm4 xfdesktop4 xfce4-panel thunar xfce4-terminal xwayland weston dbus-x11 x11-xserver-utils xinput xdotool onboard fonts-noto-cjk python3 python3-xlib pulseaudio-utils libasound2-plugins alsa-utils gstreamer1.0-pulseaudio ca-certificates chromium codeblocks fcitx5 fcitx5-chinese-addons
 run apt-get clean
 mkdir -p "$root/etc/chromium.d"
 cat > "$root/etc/chromium.d/99-storycam" <<'EOF'

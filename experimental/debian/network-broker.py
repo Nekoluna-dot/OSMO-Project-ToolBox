@@ -15,12 +15,31 @@ ROOT = ST / 'root'
 
 
 def run(name, *args, timeout=35):
-    return subprocess.run(['sh', str(SC / name), *args], capture_output=True,
-                          text=True, timeout=timeout).stdout.strip()
+    result = subprocess.run(['sh', str(SC / name), *args], capture_output=True,
+                            text=True, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError('host operation failed')
+    return result.stdout.strip()
 
 
 def handle(req):
     action = req.get('action')
+    if action == 'networks':
+        saved = run('wifi-saved.sh', 'list').splitlines()
+        run('wifi-scan.sh')
+        networks = []
+        for line in Path('/tmp/wifi-scan.out').read_text().splitlines()[1:]:
+            try:
+                ssid, signal, security = line.rsplit('|', 2)
+                networks.append({'ssid': ssid, 'signal': int(signal), 'security': security})
+            except ValueError:
+                continue
+        for ssid in saved:
+            if not any(n['ssid'] == ssid for n in networks):
+                networks.append({'ssid': ssid, 'signal': '?', 'security': '未发现'})
+        status = run('wifi-status.sh')
+        return {'networks': networks, 'saved': saved,
+                'status': '未连接 Wi-Fi' if status == 'DOWN' else status.removeprefix('UP ')}
     if action == 'status':
         return run('wifi-status.sh')
     if action == 'scan':
@@ -37,9 +56,18 @@ def handle(req):
         run('wifi-connect.sh', ssid, password, timeout=55)
         # The camera DHCP client updates its resolver after association.
         shutil.copyfile('/etc/resolv.conf', ROOT / 'etc/resolv.conf')
-        return Path('/tmp/wifi-conn.out').read_text()
-    if action == 'bluetooth':
-        return run('bt.sh', 'status', timeout=10) + '\nVendor BSA stack: standard BlueZ is unavailable. Use host Bluetooth page for pairing.'
+        result = Path('/tmp/wifi-conn.out').read_text()
+        if result.startswith('FAIL'):
+            raise RuntimeError('connection failed')
+        return result
+    if action in ('bluetooth', 'bluetooth-status', 'bluetooth-scan'):
+        operation = 'scan' if action == 'bluetooth-scan' else 'status'
+        proc = subprocess.run(['python3', str(SC / 'bluetooth-bsa.py'), operation],
+                              capture_output=True, text=True, timeout=23)
+        result = json.loads(proc.stdout)
+        if not result.get('ok'):
+            raise RuntimeError('Bluetooth operation failed')
+        return result['result']
     raise ValueError('unknown action')
 
 

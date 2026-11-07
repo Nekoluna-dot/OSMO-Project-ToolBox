@@ -555,6 +555,12 @@ fn debian_status(ui: &AppWindow) {
     let s = if Path::new(&format!("{}/debian-enabled", SC)).exists() {
         run_sh(&format!("{}/debian-control.sh", SC), &["status"])
     } else { "未安装：请在电脑运行 scripts/install-debian.py".to_string() };
+    let get = |key: &str| s.lines().find_map(|line| line.strip_prefix(&format!("{key}="))).unwrap_or("").to_string();
+    let mask = get("mask").parse::<u32>().unwrap_or(255);
+    ui.set_debian_core_on(ModelRc::new(VecModel::from((0..8).map(|n| mask & (1 << n) != 0).collect::<Vec<bool>>())));
+    ui.set_debian_gov(SharedString::from(get("governor")));
+    ui.set_debian_mhz(SharedString::from(get("mhz")));
+    ui.set_debian_swap(SharedString::from(get("swap")));
     ui.set_debian_status(SharedString::from(s));
 }
 
@@ -722,6 +728,8 @@ fn main() {
                     "cores" | "governor" | "mhz" | "swap" => vec!["cycle", &action],
                     "launch" => vec!["launch"],
                     "migrate" => vec!["migrate"],
+                    a if a.starts_with("cpu:") => vec!["toggle", &a[4..]],
+                    a if a.starts_with("resize:") => vec!["resize", &a[7..]],
                     _ => vec!["status"],
                 };
                 let _ = run_sh(&format!("{}/debian-control.sh", SC), &args);
@@ -1043,6 +1051,9 @@ fn main() {
                 "rdp-user" => ui.set_rdp_user(SharedString::from(format!("{}{}", ui.get_rdp_user(), s))),
                 "rdp-pass" => ui.set_rdp_pass(SharedString::from(format!("{}{}", ui.get_rdp_pass(), s))),
                 "term" => ui.set_term_cmd(SharedString::from(format!("{}{}", ui.get_term_cmd(), s))),
+                "debian-size" => {
+                    if s.chars().all(|c| c.is_ascii_digit()) { ui.set_debian_size(SharedString::from(format!("{}{}", ui.get_debian_size(), s))); }
+                },
                 _ => {}
             }
         });
@@ -1059,6 +1070,7 @@ fn main() {
                 "rdp-user" => ui.set_rdp_user(SharedString::from(chop(&ui.get_rdp_user()))),
                 "rdp-pass" => ui.set_rdp_pass(SharedString::from(chop(&ui.get_rdp_pass()))),
                 "term" => ui.set_term_cmd(SharedString::from(chop(&ui.get_term_cmd()))),
+                "debian-size" => ui.set_debian_size(SharedString::from(chop(&ui.get_debian_size()))),
                 _ => {}
             }
         });
@@ -1176,7 +1188,16 @@ fn main() {
                 let mut buf = [0u8; 24];
                 loop {
                     if f.read_exact(&mut buf).is_err() { break; }
-                    if Path::new("/run/storycam-debian/running").exists() || Path::new("/tmp/storycam-qs-menu").exists() { down = false; track = [-1; 8]; continue; }
+                    if Path::new("/run/storycam-debian/running").exists() || Path::new("/tmp/storycam-qs-menu").exists() || Path::new("/tmp/storycam-screen-locked").exists() {
+                        if down {
+                            let w = weak.clone();
+                            let pos = slint::LogicalPosition::new(last.0, last.1);
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(ui) = w.upgrade() { ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position: pos, button: slint::platform::PointerEventButton::Left }); }
+                            });
+                        }
+                        down = false; track = [-1; 8]; continue;
+                    }
                     let typ = u16::from_ne_bytes([buf[16], buf[17]]);
                     let code = u16::from_ne_bytes([buf[18], buf[19]]);
                     let val = i32::from_ne_bytes([buf[20], buf[21], buf[22], buf[23]]);

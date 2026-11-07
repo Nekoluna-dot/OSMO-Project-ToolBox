@@ -16,7 +16,8 @@ void ui_gallery_play(const char *path);
 lv_obj_t *ui_home_screen(void);
 
 void ui_show_home(void);
-void ui_show_settings(void);   /* also used by the WiFi sub-screens to go back */
+void ui_show_settings(void);
+void ui_show_bluetooth(void);   /* also used by the WiFi sub-screens to go back */
 void ui_show_subsystem(void);
 void ui_show_tools(void);      /* 工具 entry */
 void ui_show_sysinfo(void);

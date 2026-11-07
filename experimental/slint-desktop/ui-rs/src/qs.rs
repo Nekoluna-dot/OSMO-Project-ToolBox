@@ -64,7 +64,41 @@ fn saved_bright() -> i32 {
         .unwrap_or_else(|| cfg_get("brightness", "139").parse().unwrap_or(139))
 }
 
+fn set_touch_locked(locked: bool) {
+    for path in ["/tmp/storycam-screen-locked", "/run/storycam-debian/control/screen-locked"] {
+        if locked { let _ = std::fs::write(path, "1"); }
+        else { let _ = std::fs::remove_file(path); }
+    }
+}
+
+// Block unowned touch devices too (browser/native Wayland applications).
+// LVGL and Debian keep their existing grabs and honour the same lock marker.
+fn start_touch_guard() {
+    std::thread::spawn(|| {
+        use std::os::unix::{fs::OpenOptionsExt, io::AsRawFd};
+        let mut files: Vec<File> = Vec::new();
+        loop {
+            if std::path::Path::new("/tmp/storycam-screen-locked").exists() {
+                if files.is_empty() {
+                    for i in 0..64 {
+                        let name = std::fs::read_to_string(format!("/sys/class/input/event{i}/device/name")).unwrap_or_default();
+                        if !["fts_ts", "cyttsp5_mt", "fts_ts_3269"].contains(&name.trim()) { continue; }
+                        if let Ok(f) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(format!("/dev/input/event{i}")) { files.push(f); }
+                    }
+                }
+                for f in &mut files {
+                    unsafe { libc::ioctl(f.as_raw_fd(), 0x40044590_u64, 1); }
+                    let mut buf = [0u8; 1536];
+                    while let Ok(n) = f.read(&mut buf) { if n == 0 { break; } }
+                }
+            } else { files.clear(); } // close releases EVIOCGRAB automatically
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    });
+}
+
 fn wake() {
+    set_touch_locked(false);
     if read_bl() == 0 {
         write_bl(saved_bright().max(10));
     }
@@ -73,8 +107,10 @@ fn wake() {
 fn toggle_screen() {
     if read_bl() > 0 {
         let _ = std::fs::write("/tmp/qs-bright", read_bl().max(10).to_string());
+        set_touch_locked(true);
         write_bl(0);
     } else {
+        set_touch_locked(false);
         write_bl(saved_bright().max(10));
     }
 }
@@ -225,6 +261,8 @@ fn show_menu(rx: &Arc<Mutex<mpsc::Receiver<(u16, i32)>>>) -> i32 {
 }
 
 fn main() {
+    set_touch_locked(false);
+    start_touch_guard();
     let _ = std::fs::remove_file("/tmp/storycam-qs-menu");
     let _ = std::fs::remove_file("/run/storycam-debian/control/qs-menu");
     if std::env::var("QS_TEST").is_ok() {
@@ -296,6 +334,7 @@ fn main() {
                     }
                     3 => {
                         let _ = std::fs::write("/tmp/qs-bright", read_bl().max(10).to_string());
+                        set_touch_locked(true);
                         write_bl(0);
                     }
                     4 => {

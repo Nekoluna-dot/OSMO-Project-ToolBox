@@ -110,6 +110,14 @@ def main():
     for name in ('debian-image.sh', 'debian-session.sh', 'debian-control.sh'):
         push(ROOT / 'device' / name, f'{SC}/{name}')
     push(ROOT / 'experimental/debian/input-bridge.py', f'{SC}/debian-input.py')
+    push(ROOT / 'experimental/debian/touchpad.py', f'{SC}/debian-touchpad.py')
+    push(ROOT / 'experimental/debian/touchpad-panel.py', f'{SC}/debian-touchpad-panel.py')
+    push(ROOT / 'experimental/debian/bluetooth-panel.py', f'{SC}/debian-bluetooth-panel.py')
+    push(ROOT / 'device/bluetooth-bsa.py', f'{SC}/bluetooth-bsa.py')
+    push(ROOT / 'device/bt-ui.sh', f'{SC}/bt-ui.sh')
+    if (ROOT / 'dist/storycam-bsa-probe.so').is_file():
+        push(ROOT / 'dist/storycam-bsa-probe.so', f'{SC}/storycam-bsa-probe.so')
+    push(ROOT / 'experimental/debian/performance.py', f'{SC}/debian-performance.py')
     push(ROOT / 'experimental/debian/network-broker.py', f'{SC}/debian-network-broker.py')
     push(ROOT / 'experimental/debian/network-panel.py', f'{SC}/debian-network-panel.py')
     push(ROOT / 'experimental/debian/storycam-debian.service', '/etc/systemd/system/storycam-debian.service')

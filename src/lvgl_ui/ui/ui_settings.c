@@ -187,6 +187,7 @@ static void br_released_cb(lv_event_t *e)
 static void set_back_cb(lv_event_t *e)   { (void)e; k_rev(); ui_show_home(); }
 static void set_wifi_cb(lv_event_t *e)   { (void)e; show_wifi_anim(0); }
 static void set_about_cb(lv_event_t *e)  { (void)e; ui_toast("桌面 v0.6 · 全屏模式"); }
+static void set_bt_cb(lv_event_t *e)     { (void)e; ui_show_bluetooth(); }
 
 /* ---- auto screen off: tap the row to cycle the timeout ---- */
 static const int AC_STEPS[5] = { 0, 15, 30, 60, 300 };
@@ -249,7 +250,7 @@ static void style_slider(lv_obj_t *s);
 #define C_SW_KNOB   0xF2F0EC
 #define C_SW_OFF_K  0x6B655C
 
-static lv_obj_t *wifi_sw, *bt_sw, *net_entry, *net_entry_sub;
+static lv_obj_t *wifi_sw, *net_entry, *net_entry_sub;
 static int wifi_on = 1;
 
 static lv_obj_t *mk_switch(lv_obj_t *parent, int x, int y, int on)
@@ -423,9 +424,16 @@ static void build_settings(void)
     }
     y += 42 + 4;
 
-    bt_sw = mk_switch_row(body, y, w, "蓝牙",
-                          "硬件存在，系统未提供蓝牙传输层",
-                          0, NULL, 0, NULL);
+    {
+        lv_obj_t *r = mk_plate(body, MARGIN, y, w, 42, 0);
+        lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+        row_press_style(r);
+        lv_obj_add_event_cb(r, set_bt_cb, LV_EVENT_CLICKED, NULL);
+        mk_label(r, "蓝牙", 16, C_TEXT, 18, 4);
+        mk_label(r, "扫描、配对与音频输出", 11, 0x8C8880, 18, 24);
+        lv_obj_t *c = mk_label(r, IC_CHEV, 0, 0x6B655C, w - 32, 11);
+        lv_obj_set_style_text_font(c, ui_font_icon(20), 0);
+    }
     y += 46 + 10;
 
     /* ---------- 显示与声音 ---------- */

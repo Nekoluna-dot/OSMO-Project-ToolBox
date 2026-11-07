@@ -512,7 +512,7 @@ int main(void)
         if(p[0].revents & (POLLERR|POLLHUP)) break;
         if((p[0].revents&POLLIN) && wl_display_dispatch(display)<0) break;
         if(touch>=0 && (p[1].revents & (POLLERR|POLLHUP))) { close(touch); touch=-1; }
-        if(touch>=0 && (p[1].revents&POLLIN)) { struct input_event e[64]; ssize_t n=read(touch,e,sizeof e); int ev=touch_process(&tc,e,(int)(n/(ssize_t)sizeof e[0])); if(ev&1) panel_touch_down(&panel,&tc,&state,ms()); if(ev&2) panel_touch_up(&panel,&tc,ms()); if(ev&4) panel_touch_move(&panel,&tc,ms()); }
+        if(touch>=0 && (p[1].revents&POLLIN)) { struct input_event e[64]; ssize_t n=read(touch,e,sizeof e); if(access("/tmp/storycam-screen-locked",F_OK)==0) { memset(&tc,0,sizeof tc); for(int s=0;s<32;s++) tc.slots[s]=-1; tc.primary=-1; panel.dragging=0; panel.active_slider=0; continue; } int ev=touch_process(&tc,e,(int)(n/(ssize_t)sizeof e[0])); if(ev&1) panel_touch_down(&panel,&tc,&state,ms()); if(ev&2) panel_touch_up(&panel,&tc,ms()); if(ev&4) panel_touch_move(&panel,&tc,ms()); }
     }
     if(touch>=0) close(touch);
     if(sub_bl[0] && saved_sub>=0) (void)write_int(sub_bl,saved_sub);

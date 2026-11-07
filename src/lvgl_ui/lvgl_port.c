@@ -201,6 +201,13 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *colo
 static void indev_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
     (void)drv;
+    if (access("/tmp/storycam-screen-locked", F_OK) == 0) {
+        touch_state_reset(&touch);
+        memset(&current, 0, sizeof current);
+        data->state = LV_INDEV_STATE_RELEASED;
+        data->continue_reading = false;
+        return;
+    }
     touch_state_pop(&touch, &current);
     data->point.x = current.x;
     data->point.y = current.y;
@@ -464,7 +471,10 @@ void lvgl_port_poll(void)
     }
     struct input_event ev[64];
     ssize_t n;
+    int locked = access("/tmp/storycam-screen-locked", F_OK) == 0;
+    if (locked) { touch_state_reset(&touch); current.down = 0; }
     while ((n = read(tfd, ev, sizeof ev)) > 0) {
+        if (locked) continue; /* drain without waking or dispatching */
         last_touch_ms = (int64_t)lvgl_port_millis();
         for (size_t i = 0; i < (size_t)n / sizeof ev[0]; i++)
             touch_state_feed(&touch, &ev[i]);

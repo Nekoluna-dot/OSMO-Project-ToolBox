@@ -38,7 +38,10 @@ case "${1:-status}" in
 status)
     loc=$(location); img=$(image_for "$loc")
     echo "location=$loc"
-    if media_ready "$loc" && [ -f "$img" ]; then echo "image=$img"; else echo 'image=missing'; fi
+    if media_ready "$loc" && [ -f "$img" ]; then
+        echo "image=$img"
+        echo "size_mib=$(($(stat -c %s "$img") / 1048576))"
+    else echo 'image=missing'; fi
     if [ -f "$STATE/running" ]; then echo 'running=yes'; else echo 'running=no'; fi
     ;;
 create)
@@ -78,6 +81,37 @@ mount)
     echo "$ROOT"
     ;;
 umount) mounted "$ROOT" || exit 0; umount "$ROOT";;
+resize)
+    idle_lock
+    size=${2:?target MiB required}
+    case "$size" in ''|*[!0-9]*) exit 2;; esac
+    [ "$size" -ge 64 ] && [ "$size" -le 1048576 ] || { echo 'size must be 64..1048576 MiB' >&2; exit 2; }
+    loc=$(location); media_ready "$loc" || { echo 'storage is not mounted' >&2; exit 1; }
+    img=$(image_for "$loc"); [ -f "$img" ] || exit 1
+    # Never resize an image attached in another namespace, even if a stale
+    # session marker was removed. resize2fs itself also checks mount state.
+    [ -z "$(losetup -j "$img")" ] || { echo 'image has an active loop device' >&2; exit 1; }
+    command -v resize2fs >/dev/null
+    old=$(stat -c %s "$img"); target=$((size * 1048576))
+    [ "$old" != "$target" ] || { echo 'size unchanged'; exit 0; }
+    rc=0; e2fsck -f -p "$img" || rc=$?
+    [ "$rc" -le 1 ] || { echo "filesystem check failed: $rc" >&2; exit 1; }
+    if [ "$target" -gt "$old" ]; then
+        space "$(dirname "$img")" "$(((target - old) / 1024 + 524288))"
+        truncate -s "$target" "$img"
+        resize2fs "$img" "${size}M"
+    else
+        # Shrink the filesystem FIRST. If it cannot fit (including the guest
+        # swap file), resize2fs fails and the container file is never truncated.
+        resize2fs "$img" "${size}M"
+        sync
+        truncate -s "$target" "$img"
+    fi
+    sync
+    rc=0; e2fsck -f -p "$img" || rc=$?
+    [ "$rc" -le 1 ] || exit 1
+    echo "resized_mib=$size"
+    ;;
 migrate)
     idle_lock
     dest=${2:-}; case "$dest" in sd|internal) ;; *) exit 2;; esac
@@ -99,5 +133,5 @@ migrate)
     trap - EXIT HUP INT TERM
     echo "migrated=$to"
     ;;
-*) echo 'usage: debian-image.sh status|create sd|internal ROOTFS [MiB]|mount|umount|migrate sd|internal' >&2; exit 2;;
+*) echo 'usage: debian-image.sh status|create sd|internal ROOTFS [MiB]|mount|umount|resize MiB|migrate sd|internal' >&2; exit 2;;
 esac

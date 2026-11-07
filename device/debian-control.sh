@@ -7,10 +7,11 @@ CFG=$SC/debian-settings.cfg
 mkdir -p "$ST/control"
 get() { sed -n "s/^$1=//p" "$CFG" 2>/dev/null | head -1 || :; }
 settings() {
-    cores=$(get cores); case "$cores" in all|little|big) ;; *) cores=all;; esac
-    mhz=$(get mhz); case "$mhz" in 0|1200|1800|2400|3200) ;; *) mhz=0;; esac
+    cores=$(get cores); case "$cores" in all|little|big|custom) ;; *) cores=all;; esac
+    mhz=$(get mhz); case "$mhz" in ''|*[!0-9]*) mhz=0;; esac
+    [ "$mhz" -le 4000 ] || mhz=0
     swap=$(get swap); case "$swap" in 0|1|2|4|8) ;; *) swap=4;; esac
-    gov=$(get governor); case "$gov" in schedutil|performance|powersave|walt) ;; *) gov=schedutil;; esac
+    gov=$(get governor); case "$gov" in schedutil|performance|powersave|walt|conservative) ;; *) gov=schedutil;; esac
 }
 restore() {
     # Restore the original online set before cpufreq. Do not briefly wake
@@ -32,6 +33,9 @@ restore() {
         while IFS='=' read -r path val; do
             case "$path" in /sys/devices/system/cpu/cpufreq/policy*/scaling_min_freq) echo "$val" > "$path" 2>/dev/null || :;; esac
         done < "$ST/perf.saved"
+        while IFS='=' read -r path val; do
+            case "$path" in /proc/sys/vm/swappiness) echo "$val" > "$path" 2>/dev/null || :;; esac
+        done < "$ST/perf.saved"
         rm -f "$ST/perf.saved"
     fi
 }
@@ -40,20 +44,40 @@ status)
     settings
     sh "$SC/debian-image.sh" status
     echo "cores=$cores"; echo "mhz=$mhz"; echo "swap=$swap"; echo "governor=$gov"
+    echo "mask=$(get mask)"
+    echo "governors=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors)"
+    awk '/\/dev\/zram/ {print "zram_kib=" $3 ", used_kib=" $4 ", priority=" $5}' /proc/swaps
     [ ! -f "$ST/result" ] || cat "$ST/result"
     ;;
 cycle)
     exec 7>"$ST/config.lock"; flock -x 7
     settings
     case "${2:-}" in
-        cores) case "$cores" in all) cores=little;; little) cores=big;; big) cores=all;; esac;;
+        cores) case "$cores" in all) cores=little;; little) cores=big;; *) cores=all;; esac;;
         mhz) case "$mhz" in 0) mhz=1200;; 1200) mhz=1800;; 1800) mhz=2400;; 2400) mhz=3200;; *) mhz=0;; esac;;
         swap) case "$swap" in 0) swap=1;; 1) swap=2;; 2) swap=4;; 4) swap=8;; *) swap=0;; esac;;
-        governor) case "$gov" in schedutil) gov=performance;; performance) gov=powersave;; *) gov=schedutil;; esac;;
+        governor)
+            gov=$(python3 - "$gov" <<'PY'
+import glob, sys
+sets = [set(open(p).read().split()) for p in glob.glob('/sys/devices/system/cpu/cpufreq/policy*/scaling_available_governors')]
+gs = sorted(set.intersection(*sets))
+print(gs[(gs.index(sys.argv[1])+1)%len(gs)] if sys.argv[1] in gs else gs[0])
+PY
+);;
         *) exit 2;;
     esac
     printf 'cores=%s\nmhz=%s\nswap=%s\ngovernor=%s\n' "$cores" "$mhz" "$swap" "$gov" > "$CFG.tmp"
+    mask=$(get mask)
+    if [ "${2:-}" != cores ] && [ -n "$mask" ]; then echo "mask=$mask" >> "$CFG.tmp"; fi
     mv "$CFG.tmp" "$CFG"
+    ;;
+set) exec python3 "$SC/debian-performance.py" set "${2:?}" "${3:?}";;
+toggle) exec python3 "$SC/debian-performance.py" toggle "${2:?}";;
+resize)
+    echo 'result=resizing; do not interrupt' > "$ST/result"
+    if sh "$SC/debian-image.sh" resize "${2:?MiB required}" > "$ST/resize.log" 2>&1; then
+        echo 'result=resize complete' > "$ST/result"
+    else echo 'result=resize failed; see /run/storycam-debian/resize.log' > "$ST/result"; exit 1; fi
     ;;
 start) systemctl start --no-block storycam-debian.service;;
 stop) systemctl stop --no-block storycam-debian.service;;
@@ -79,11 +103,11 @@ run)
     exec 8>"$ST/operation.lock"; flock -n -x 8 || { echo 'another Debian operation running'; exit 1; }
     settings
     : > "$ST/perf.saved"
-    for path in /sys/devices/system/cpu/cpu[0-9]*/online /sys/devices/system/cpu/cpufreq/policy*/scaling_governor /sys/devices/system/cpu/cpufreq/policy*/scaling_min_freq /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq; do
+    for path in /proc/sys/vm/swappiness /sys/devices/system/cpu/cpu[0-9]*/online /sys/devices/system/cpu/cpufreq/policy*/scaling_governor /sys/devices/system/cpu/cpufreq/policy*/scaling_min_freq /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq; do
         [ ! -r "$path" ] || printf '%s=%s\n' "$path" "$(cat "$path")" >> "$ST/perf.saved"
     done
     # Preserve live core set by default; explicit modes allow opt-in hotplug.
-    if [ "$cores" != all ]; then
+    if [ "$cores" = little ] || [ "$cores" = big ]; then
         for path in /sys/devices/system/cpu/cpu[1-9]*/online; do
             n=${path%/online}; n=${n##*cpu}; value=1
             if [ "$cores" = little ] && [ "$n" -ge 3 ]; then value=0; fi
@@ -100,6 +124,11 @@ run)
             echo "$v" > "$p/scaling_max_freq" 2>/dev/null || :
         fi
     done
+    python3 "$SC/debian-performance.py" apply
+    python3 "$SC/debian-performance.py" zram
+    # Favour compressed RAM before lower-priority flash swap, without resetting
+    # the firmware's active zram or bypassing thermal management.
+    echo 100 > /proc/sys/vm/swappiness
     : > "$ST/running"; rm -f "$ST/control/exit" "$ST/result"
     if systemctl is-active --quiet secondary-ui; then touch "$ST/secondary-was-on"; systemctl stop secondary-ui; fi
     # Keep QS available inside Debian (short=blank, long=menu).

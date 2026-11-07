@@ -45,6 +45,26 @@ sh "$script" migrate internal
 sh "$script" status | grep 'location=internal'
 sh "$script" mount
 sh "$script" umount
+# Resize round trip: data must survive; shrinking below data must fail without
+# truncating the image. Synthetic fixture only, not the user's rootfs.
+sh "$script" resize 96
+[ "$(stat -c %s /mnt/media_rw/emulated/StoryCam/storycam-debian-v1.img)" = 100663296 ]
+sh "$script" mount
+printf 'resize sentinel\n' > /run/storycam-debian/root/sentinel
+dd if=/dev/zero of=/run/storycam-debian/root/blob bs=1M count=70 2>/dev/null
+if sh "$script" resize 64; then echo 'mounted resize succeeded!' >&2; exit 1; fi
+sh "$script" umount
+if sh "$script" resize 64; then echo 'shrink below used data succeeded!' >&2; exit 1; fi
+[ "$(stat -c %s /mnt/media_rw/emulated/StoryCam/storycam-debian-v1.img)" = 100663296 ]
+sh "$script" mount
+[ "$(cat /run/storycam-debian/root/sentinel)" = 'resize sentinel' ]
+rm /run/storycam-debian/root/blob
+sh "$script" umount
+sh "$script" resize 64
+sh "$script" mount
+[ "$(cat /run/storycam-debian/root/sentinel)" = 'resize sentinel' ]
+sh "$script" umount
+if sh "$script" resize 32; then exit 1; fi
 # Explicit refusal to overwrite a destination.
 printf 'existing' > "$img"
 if sh "$script" migrate sd; then echo 'destination overwrite succeeded!' >&2; exit 1; fi

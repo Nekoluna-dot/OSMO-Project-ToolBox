@@ -39,7 +39,7 @@ CPU 在线状态、调度和限频在运行前快照，退出/启动失败时 Ex
 
 主屏运行单输出 712×400 Weston/Xwayland/XFCE。软件合成与 SHM 避免使用未验证的 GPU 驱动，XFWM 合成关闭；不是远程桌面或逐帧截图显示。不能使用 kiosk-shell 的无座席映射或启动黑色淡入层，否则会出现 Debian 内部有画面而相机无显示的问题。
 
-小屏绘制黑帧、背光节点归零，并成为相对触控板：**横向反转、纵向不变**，轻点左键、双指纵向滚动；用透明输入区域的 X11 软件箭头显示鼠标，避免无 wl_pointer 时指针不可见。主屏触摸保持原来的旋转映射。输入按设备名发现，不依赖 eventN；退出释放抓取。
+小屏绘制黑帧、背光节点归零，并成为相对触控板：**横向反转、纵向不变**，轻点左键、双指轻点右键、双指横向/纵向滚动；桌面“小屏触控板设置”可分别调整指针/滚动灵敏度（0.25–4.0），约 1 秒内生效并在 Debian 中持久保存。用透明输入区域的 X11 软件箭头显示鼠标，避免无 wl_pointer 时指针不可见。主屏触摸保持原来的旋转映射。输入按设备名发现，不依赖 eventN；退出释放抓取。
 
 QS 短按息/亮屏，长按打开菜单；触摸和按键均可选择，退出/取消后关闭菜单并停止定时器。Debian 中第一项为“退出子系统”，返回相机桌面；普通桌面的第一项仍是退出桌面。菜单可见时桌面/子系统交出主屏原始触摸，不与菜单抢设备。也可使用 Debian 桌面的 Return to StoryCam 入口退出。
 
@@ -48,8 +48,17 @@ Chromium 在 root chroot 下按要求使用 `--no-sandbox --ozone-platform=x11 -
 ## 网络、蓝牙与迁移
 
 - Debian 共用宿主网络。桌面 `StoryCam Wi-Fi` GTK 窗口通过本地 UNIX socket 调用现有宿主 Wi-Fi 扫描/连接脚本，支持保存的网络；不启动第二套 NetworkManager/wpa_supplicant 来与宿主争用。DHCP 后同步 guest DNS。网络修改与相机桌面共用。
-- 本机使用厂商 BSA 蓝牙栈而非 BlueZ。硬件窗口能查询厂商状态，但**尚不支持在 Debian 中用标准 BlueZ 配对/完全接管蓝牙**；不要启动 guest bluetoothd 抢芯片。
+- 本机使用厂商 BSA 蓝牙栈而非 BlueZ。Debian 新增“蓝牙扫描（实验性）”，已通过 GTK → 宿主 BSA 的真实扫描测试；**配对、音频、蓝牙键鼠尚未接入**，不要启动 guest bluetoothd 抢芯片。实现、构建与限制见 [BSA 蓝牙桥接](experimental-bluetooth.md)。
 - 迁移只处理新的 StoryCam 镜像，运行中/空间不足/目标已存在时拒绝执行；复制完成并校验完整 SHA256 后才切换位置配置、删除原始新镜像。大文件操作中请勿断电或拔卡。迁移日志位于 `/run/storycam-debian/migration.log`。
+
+## 小屏手势补充验证（2026-11-05）
+
+- 触控按完整 SYN_REPORT 帧解析，双指加入/先后抬起不产生位置跳变；双指结束不误触左键。SYN_DROPPED 后取消手势并等待全部抬起。
+- 点击判断使用各手指最大位移而非累积噪声长度；低灵敏度累计亚像素位移，避免慢速移动被取整吞掉。
+- `python -m unittest discover -s tests -p test_debian_gestures.py -v`：15 项通过。
+- `tests/debian_input_probe.py` + `tests/debian_touch_device_test.py`：在设备向真实小屏 evdev 注入事件，guest X11 收到一次右键、四次向下滚轮；QS 锁屏抑制输入，唤醒恢复。
+- `tests/debian_touchpad_live_test.py`：实时切换灵敏度 0.25/2.0，相同输入使指针分别从 (356,200) 到 (346,210)/(276,280)，测试后恢复原配置。
+- **上述是设备上的合成输入测试，不等同于真实手指验收**。仍需用户确认双指轻点/滚动的实际手感。Clash GUI 黑屏尚未解决，临时 WebKit 调试参数已撤回；蓝牙和 GPU 后续继续，不改变默认软件渲染。
 
 ## 实机验证与未验证项
 

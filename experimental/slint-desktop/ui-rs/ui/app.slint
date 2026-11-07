@@ -1012,6 +1012,11 @@ export component AppWindow inherits Window {
     in-out property <[ModelItem]> cpu-govs: [];
     in-out property <string> cpu-gov-current: "";
     in-out property <string> debian-status: "";
+    in-out property <[bool]> debian-core-on: [true,true,true,true,true,true,true,true];
+    in-out property <string> debian-gov: "";
+    in-out property <string> debian-mhz: "";
+    in-out property <string> debian-swap: "";
+    in-out property <string> debian-size: "16384";
     callback debian-action(string);
     in-out property <[CoreItem]> cpu-cores: [];
 
@@ -1225,24 +1230,38 @@ export component AppWindow inherits Window {
                     height: 44px * Theme.s; spacing: 8px * Theme.s;
                     Seg { text: "启动"; clicked => { root.debian-action("launch"); } }
                     Seg { text: "设置"; clicked => { root.open-app(21); } }
-                    Seg { text: "迁移"; clicked => { root.open-app(22); } }
+                    Seg { text: "存储"; clicked => { root.open-app(22); } }
                     Seg { text: "刷新"; clicked => { root.debian-action("status"); } }
                 }
                 if (root.screen == 21) : VerticalLayout {
                     spacing: 4px * Theme.s;
-                    Card { height: 40px * Theme.s; NavRow { label: "核心配置 (all / little / big)"; clicked => { root.debian-action("cores"); } } }
-                    Card { height: 40px * Theme.s; NavRow { label: "调度策略"; clicked => { root.debian-action("governor"); } } }
-                    Card { height: 40px * Theme.s; NavRow { label: "最高频率 MHz (0=不限)"; clicked => { root.debian-action("mhz"); } } }
-                    Card { height: 40px * Theme.s; NavRow { label: "Swap GiB (默认4)"; clicked => { root.debian-action("swap"); } } }
+                    HorizontalLayout { height: 38px * Theme.s; spacing: 4px * Theme.s;
+                        for enabled[i] in root.debian-core-on: Seg {
+                            text: i + (enabled ? " 开" : " 关"); on: enabled;
+                            clicked => { if (i > 0) { root.debian-action("cpu:" + i); } }
+                        }
+                    }
+                    Dim { text: "逐核开关 · CPU0 固定开启 · 点击切换，退出恢复"; }
+                    Card { height: 40px * Theme.s; NavRow { label: "调度器（可用项）"; value: root.debian-gov; clicked => { root.debian-action("governor"); } } }
+                    Card { height: 40px * Theme.s; NavRow { label: "最高频率 MHz (0=不限)"; value: root.debian-mhz; clicked => { root.debian-action("mhz"); } } }
+                    Card { height: 40px * Theme.s; NavRow { label: "磁盘 Swap GiB · zram 优先"; value: root.debian-swap; clicked => { root.debian-action("swap"); } } }
                 }
-                if (root.screen == 22) : Card { height: 56px * Theme.s;
-                    NavRow { label: "开始迁移到另一存储"; value: "校验后切换"; clicked => { root.debian-action("migrate"); } }
+                if (root.screen == 22) : VerticalLayout {
+                    spacing: 8px * Theme.s;
+                    Card { height: 48px * Theme.s;
+                        NavRow { label: "开始迁移到另一存储"; value: "校验后切换"; clicked => { root.debian-action("migrate"); } }
+                    }
+                    HorizontalLayout { height: 42px * Theme.s; spacing: 8px * Theme.s;
+                        FieldRow { label: "rootfs MiB"; value: root.debian-size; target: "debian-size"; edit(t) => { root.kb-target = t; root.kb-visible = true; } }
+                        Seg { text: "校验并调整"; clicked => { root.debian-action("resize:" + root.debian-size); } }
+                    }
+                    Dim { text: "请先退出 Debian。1024 MiB=1 GiB；缩容不能小于数据量。操作勿断电。"; }
                 }
                 Flickable {
                     vertical-stretch: 1; viewport-width: self.width; viewport-height: ds.preferred-height;
                     ds := Text { text: root.debian-status; color: Theme.text-dim; font-size: 12px * Theme.s; width: parent.width; wrap: word-wrap; }
                 }
-                Dim { text: "下次启动生效，退出恢复。运行时长按QS 3秒返回桌面。"; }
+                Dim { text: "调度/频率/Swap 下次启动生效；逐核可实时切换。状态中显示 zram 用量。"; }
             }
         }
         if (screen == 15) : TerminalPage {

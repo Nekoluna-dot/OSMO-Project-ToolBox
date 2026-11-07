@@ -37,6 +37,46 @@ mount --bind "$ST/control" "$root/run/storycam"
 rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
 if [ -e /etc/localtime ]; then rm -f "$root/etc/localtime"; cp -L /etc/localtime "$root/etc/localtime"; fi
 cp "$SC/debian-input.py" "$root/usr/local/bin/storycam-input.py"
+cp "$SC/debian-touchpad.py" "$root/usr/local/bin/storycam_touchpad.py"
+cp "$SC/debian-touchpad-panel.py" "$root/usr/local/bin/storycam-touchpad-panel.py"
+mkdir -p "$root/root/Desktop"
+cat > "$root/root/Desktop/StoryCam-Touchpad.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=小屏触控板设置
+Exec=python3 /usr/local/bin/storycam-touchpad-panel.py
+Icon=input-mouse
+Terminal=false
+EOF
+chmod 755 "$root/root/Desktop/StoryCam-Touchpad.desktop"
+cp "$SC/debian-bluetooth-panel.py" "$root/usr/local/bin/storycam-bluetooth-panel.py"
+cat > "$root/root/Desktop/StoryCam-Bluetooth.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=蓝牙扫描（实验性）
+Exec=python3 /usr/local/bin/storycam-bluetooth-panel.py
+Icon=bluetooth
+Terminal=false
+EOF
+chmod 755 "$root/root/Desktop/StoryCam-Bluetooth.desktop"
+# ALSA-only programs (including Chromium) must share the host PulseAudio QAL
+# sink, not open the camera DSP/codec directly. The pulse ALSA plugin is required.
+mkdir -p "$root/root/.config/pulse" "$root/usr/local/lib/storycam-audio"
+# DJI's PulseAudio protocol adds command 89. Stock Debian libpulse rejects it
+# with "Received unsupported command 89" as soon as playback starts. Use only
+# the small set of client libraries from THIS device's firmware; never replace
+# the server or Debian's system libraries, and never redistribute firmware.
+for lib in /usr/lib/libpulse.so.0 /usr/lib/libpulse-simple.so.0 /usr/lib/pulseaudio/libpulsecommon-15.0.so /lib/libwrap.so.0 /usr/lib/liblog.so.0; do
+    [ ! -f "$lib" ] || cp -L "$lib" "$root/usr/local/lib/storycam-audio/"
+done
+printf 'default-server = unix:/run/pulse/native\nautospawn = no\nenable-shm = no\n' > "$root/root/.config/pulse/client.conf"
+cat > "$root/etc/asound.conf" <<'EOF'
+pcm.!default { type pulse server "unix:/run/pulse/native" }
+ctl.!default { type pulse server "unix:/run/pulse/native" }
+EOF
+vol=$(sed -n 's/^volume=//p' "$SC/desktop-settings.cfg" | head -1)
+case "$vol" in ''|*[!0-9]*) vol=50;; esac
+sh "$SC/volume.sh" set "$vol" > "$ST/audio.log" 2>&1 || :
 cp "$SC/debian-network-panel.py" "$root/usr/local/bin/storycam-network.py"
 mkdir -p "$root/root/Desktop"
 cat > "$root/root/Desktop/StoryCam-WiFi.desktop" <<'EOF'
@@ -62,6 +102,26 @@ Icon=chromium
 Terminal=false
 EOF
 chmod 755 "$root/root/Desktop/Chromium.desktop"
+if [ -x "$root/usr/bin/clash-verge" ]; then
+    cat > "$root/usr/local/bin/clash-verge-storycam" <<'EOF'
+#!/bin/sh
+export HOME=/root GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1
+export WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+exec /usr/bin/clash-verge "$@"
+EOF
+    chmod 755 "$root/usr/local/bin/clash-verge-storycam"
+    cat > "$root/root/Desktop/Clash-Verge.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Clash Verge (compatibility)
+Exec=/usr/local/bin/clash-verge-storycam
+Icon=network-workgroup
+Terminal=false
+Categories=Network;
+EOF
+    chmod 755 "$root/root/Desktop/Clash-Verge.desktop"
+fi
 setsid python3 "$SC/debian-network-broker.py" > "$ST/network.log" 2>&1 &
 children="$children $!"
 # Allocate the swap file once, inside ext4. A loop device allows reliable
@@ -84,7 +144,7 @@ fi
 run() {
     exec setsid chroot "$root" /usr/bin/env -i HOME=/root USER=root LOGNAME=root PATH=/usr/local/bin:/usr/bin:/bin \
         XDG_RUNTIME_DIR=/run/user/root WAYLAND_DISPLAY=wayland-debian DISPLAY=:79 \
-        PULSE_SERVER=unix:/run/pulse/native DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
+        LD_LIBRARY_PATH=/usr/local/lib/storycam-audio PULSE_SERVER=unix:/run/pulse/native DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
         LANG=C.UTF-8 LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb NO_AT_BRIDGE=1 "$@"
 }
 # Black frame on the second output; stop the normal small-screen interaction.
