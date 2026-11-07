@@ -2,6 +2,8 @@
 
 目标：ARM64 Android 12，独立存储，类似 Debian 的启动/退出/CPU 恢复和两屏交接；优先原生容器，不用软件模拟器假装高效运行。后续再处理合法来源的 GApps 及适配容器的 superuser。GApps 不代表设备已通过 Google 认证；Kitsune/Magisk 常规 Android boot patch 不能直接用于相机宿主内核。
 
+后续内核源码调研与构建门槛见 [kernel-research.md](kernel-research.md)，候选配置片段为 [kernel-fragment.config](kernel-fragment.config)。
+
 ## 实机检查
 
 运行 `python3 experimental/android/probe.py`（推送设备后执行）。只读检查与一次性子进程 namespace 测试，无刷写、无挂载镜像操作。报告在存在阻碍时退出码为 2。
