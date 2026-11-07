@@ -524,22 +524,14 @@ fn bt_scan_impl(ui: &AppWindow) {
     ui.set_bt_msg(SharedString::from("正在扫描…"));
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let out = run_sh(&format!("{}/bt.sh", SC), &["scan"]);
+        let _ = run_sh(&format!("{}/bt-ui.sh", SC), &["scan"]);
+        let out = std::fs::read_to_string("/tmp/storycam-bt/scan.txt").unwrap_or_default();
         let mut v: Vec<BtItem> = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
         for line in out.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.contains("Menu") || line.starts_with('*') { continue; }
-            let mut addr = String::new();
-            for tok in line.split_whitespace() {
-                if tok.len() == 17 && tok.matches(':').count() == 5 {
-                    addr = tok.to_uppercase();
-                }
-            }
-            if addr.is_empty() || seen.contains(&addr) { continue; }
-            seen.insert(addr.clone());
-            let name = line.replace(&addr.to_lowercase(), "").replace(&addr, "").trim().to_string();
-            v.push(BtItem { name: SharedString::from(name), addr: SharedString::from(addr) });
+            let Some((name, addr)) = line.trim().split_once('|') else { continue };
+            let addr = addr.trim().to_uppercase();
+            if addr.len() != 17 || addr.matches(':').count() != 5 { continue; }
+            v.push(BtItem { name: SharedString::from(if name.trim().is_empty() { "未命名设备" } else { name.trim() }), addr: SharedString::from(addr) });
         }
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
@@ -1088,23 +1080,24 @@ fn main() {
         let uiw = ui.as_weak();
         ui.on_bt_pair(move |addr| {
             let a = addr.to_string();
-            std::thread::spawn(move || { let _ = run_sh(&format!("{}/bt.sh", SC), &["pair", &a]); });
-            if let Some(ui) = uiw.upgrade() { ui.set_bt_msg(SharedString::from(format!("配对 {}", addr))); }
+            std::thread::spawn(move || { let _ = run_sh(&format!("{}/bt-ui.sh", SC), &["pair", &a]); });
+            if let Some(ui) = uiw.upgrade() { ui.set_bt_msg(SharedString::from(format!("配对请求已发出：{}", addr))); }
         });
     }
     {
         let uiw = ui.as_weak();
         ui.on_bt_connect(move |addr| {
             let a = addr.to_string();
-            std::thread::spawn(move || { let _ = run_sh(&format!("{}/bt.sh", SC), &["connect", &a]); });
-            if let Some(ui) = uiw.upgrade() { ui.set_bt_msg(SharedString::from(format!("连接 {}", addr))); }
+            let _ = &a;
+            if let Some(ui) = uiw.upgrade() { ui.set_bt_msg(SharedString::from("当前固件不支持蓝牙音频连接；仅有扫描/配对")); }
         });
     }
     {
         let uiw = ui.as_weak();
         ui.on_bt_disconnect(move |addr| {
             let a = addr.to_string();
-            std::thread::spawn(move || { let _ = run_sh(&format!("{}/bt.sh", SC), &["disconnect", &a]); });
+            let _ = a;
+            if let Some(ui) = uiw.upgrade() { ui.set_bt_msg(SharedString::from("当前固件不支持蓝牙音频连接")); }
         });
     }
     {
