@@ -2,8 +2,8 @@
 
 桌面不再直接使用 `gst-launch` 作为视频主路径。`device/vlc-player.c` 使用
 **libVLC 3 的 vmem 回调**解封装/解码，向桌面输出固定尺寸的 BGRA/RGBA 原始帧；
-音频仍由 VLC 尝试 Pulse，失败时保留现有 GStreamer/Pulse 播放路径。播放器是独立
-子进程，异常退出不会直接杀死 LVGL/Slint；桌面进程本身由
+视频和图片使用 VLC 主路径；音频目前仍走已验证的 GStreamer/Pulse 路径，
+VLC 音频输出在这台设备上尚未验收。播放器是独立子进程，异常退出不会直接杀死 LVGL/Slint；桌面进程本身由
 `device/desktop-watchdog.sh` 在崩溃后恢复原厂相机界面。
 
 ## 依赖导入
