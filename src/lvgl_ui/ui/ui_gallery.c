@@ -217,12 +217,23 @@ static int ent_cmp(const void *a, const void *b)
 
 static void gal_load(const char *dir)
 {
+    char requested[sizeof cur_dir];
     nent = 0;
-    if (dir != cur_dir) snprintf(cur_dir, sizeof cur_dir, "%s", dir);   /* snprintf with
-                                        overlapping src/dst is undefined: never self-copy */
+    if (!dir || !*dir) return;
+    /* Copy before touching cur_dir: callers may pass a pointer into ents[]
+     * (or cur_dir itself), and the old code then built child paths from the
+     * wrong string. A bad path made readdir() see the parent directory while
+     * every stat() child failed. */
+    snprintf(requested, sizeof requested, "%s", dir);
+    struct stat dst;
+    if (stat(requested, &dst) == 0 && !S_ISDIR(dst.st_mode)) {
+        char *slash = strrchr(requested, '/');
+        if (slash && slash != requested) *slash = 0;
+    }
+    snprintf(cur_dir, sizeof cur_dir, "%s", requested);
     DIR *d = opendir(cur_dir);
     if (!d) {
-        fprintf(stderr, "gallery: cannot open %s\n", dir);
+        fprintf(stderr, "gallery: cannot open %s\n", cur_dir);
         return;
     }
     struct dirent *e;
@@ -231,7 +242,7 @@ static void gal_load(const char *dir)
         if (e->d_name[0] == '.') continue;
         seen++;
         char p[300];
-        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        snprintf(p, sizeof p, "%s/%s", cur_dir, e->d_name);
         struct stat st;
         if (stat(p, &st) != 0) {
             fprintf(stderr, "gallery: stat failed for %s\n", p);
@@ -247,7 +258,7 @@ static void gal_load(const char *dir)
         kept++;
     }
     closedir(d);
-    fprintf(stderr, "gallery: %s seen=%d kept=%d\n", dir, seen, kept);
+    fprintf(stderr, "gallery: %s seen=%d kept=%d\n", cur_dir, seen, kept);
     qsort(ents, nent, sizeof ents[0], ent_cmp);
 }
 
