@@ -157,6 +157,13 @@ fn human_size(n: u64) -> String {
     else if n < 1073741824 { format!("{:.1} MB", n as f64 / 1048576.0) }
     else { format!("{:.2} GB", n as f64 / 1073741824.0) }
 }
+fn default_media_dir() -> String {
+    for candidate in ["/mnt/media_rw/sd/DCIM", "/mnt/media_rw/emulated/DCIM", "/mnt/media_rw/emulated", "/mnt/media_rw"] {
+        if Path::new(candidate).is_dir() { return candidate.to_string(); }
+    }
+    "/mnt/media_rw/emulated".to_string()
+}
+
 fn list_dir(ui: &AppWindow, dir: &str) {
     let mut items: Vec<(bool, String, u64, &'static str)> = Vec::new();
     if let Ok(rd) = std::fs::read_dir(Path::new(dir)) {
@@ -253,6 +260,7 @@ fn start_player(ui: &AppWindow, ctl: &Rc<RefCell<PlayerCtl>>, path: &str, offset
         .arg(format!("uri={}", uri))
         .arg(format!("video-sink={}", sink))
         .arg("audio-sink=pulsesink")
+        .env("GST_PLUGIN_FEATURE_RANK", "v4l2h264dec:MAX,v4l2h265dec:MAX,v4l2vp9dec:MAX,avdec_h264:PRIMARY+10")
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null())
         .spawn();
     match child {
@@ -674,7 +682,8 @@ fn main() {
     set_clock(&ui);
     load_battery(&ui);
     refresh_wifi_status(&ui);
-    list_dir(&ui, DCIM);
+    let start_dir = default_media_dir();
+    list_dir(&ui, &start_dir);
     load_bt_remembered(&ui);
 
     {

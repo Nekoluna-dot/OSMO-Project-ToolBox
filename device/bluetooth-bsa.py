@@ -54,7 +54,8 @@ def status():
     return {'backend': 'vendor-bsa', 'server': server_ready(),
             'firmware_compatible': compatible, 'bridge_installed': LIB.is_file(),
             'scan_supported': compatible and LIB.is_file(),
-            'pair_supported': compatible and LIB.is_file(), 'audio_supported': False, 'hid_supported': False}
+            'pair_supported': compatible and LIB.is_file(), 'pair_confirmation_supported': False,
+            'audio_supported': False, 'hid_supported': False}
 
 
 def parse_devices(text):
@@ -129,7 +130,9 @@ def pair(address):
     result = bridge('pair', {'STORYCAM_BSA_ADDR': address.upper()})
     if result.returncode or 'SC_BT_PAIR bond=0' not in result.stdout.splitlines():
         raise RuntimeError('Pairing request failed or was not confirmed; keep the device in pairing mode')
-    return {'address': address.upper(), 'requested': True, 'confirmed': True}
+    # bond=0 acknowledges the request only; no authentication callback is wired.
+    return {'address': address.upper(), 'requested': True, 'confirmed': False,
+            'message': '配对请求已接受，认证结果尚未确认；不代表连接或音频可用'}
 
 
 def scan():

@@ -48,13 +48,14 @@ struct ent {
     char name[80];
     char path[300];
     int  is_dir;
+    int  kind;                 /* 1 text, 2 image, 3 audio/video, 4 other */
     long size;
 };
 
 struct lrc { int ms; char text[96]; };
 
-static lv_obj_t *scr_gal, *scr_play, *scr_video;
-static lv_obj_t *gal_list, *gal_path;
+static lv_obj_t *scr_gal, *scr_play, *scr_video, *scr_text;
+static lv_obj_t *gal_list, *gal_path, *text_title, *text_body;
 static lv_obj_t *play_title, *play_state, *play_bar, *play_time;
 static lv_obj_t *play_lyric, *play_btn_pp;
 static lv_timer_t *poll;
@@ -77,7 +78,8 @@ static int vid_toggle;
 
 static struct ent ents[MAX_ENT];
 static int nent;
-static char cur_dir[300] = "/mnt";
+static char cur_dir[300] = "/mnt/media_rw/sd/DCIM";
+static char open_path[300];
 static int playing;
 static int playing_video;
 static int suspended_for_video;
@@ -152,18 +154,34 @@ static int has_ext(const char *name, const char *const *ext, size_t n)
     return 0;
 }
 
-static int is_media(const char *name)
+static int is_audio(const char *name)
 {
-    static const char *const EXT[] = { ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm",
-                                       ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus" };
+    static const char *const EXT[] = { ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus" };
     return has_ext(name, EXT, sizeof EXT / sizeof EXT[0]);
 }
 
 static int is_video(const char *name)
 {
-    static const char *const EXT[] = { ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm" };
+    static const char *const EXT[] = { ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".ts", ".3gp" };
     return has_ext(name, EXT, sizeof EXT / sizeof EXT[0]);
 }
+
+static int is_image(const char *name)
+{
+    static const char *const EXT[] = { ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".heic" };
+    return has_ext(name, EXT, sizeof EXT / sizeof EXT[0]);
+}
+
+static int is_text(const char *name)
+{
+    static const char *const EXT[] = { ".txt", ".md", ".log", ".json", ".csv", ".tsv", ".ini",
+                                       ".cfg", ".conf", ".sh", ".py", ".lua", ".c", ".h", ".rs",
+                                       ".js", ".css", ".html", ".xml", ".yaml", ".yml", ".toml",
+                                       ".lrc", ".srt", ".nfo", ".go", ".zig" };
+    return has_ext(name, EXT, sizeof EXT / sizeof EXT[0]);
+}
+
+static int is_media(const char *name) { return is_audio(name) || is_video(name); }
 
 static void human_size(long b, char *out, size_t n)
 {
@@ -212,11 +230,11 @@ static void gal_load(const char *dir)
             continue;
         }
         int isdir = S_ISDIR(st.st_mode);
-        if (!isdir && !is_media(e->d_name)) continue;
         struct ent *t = &ents[nent++];
         snprintf(t->name, sizeof t->name, "%s", e->d_name);
         snprintf(t->path, sizeof t->path, "%s", p);
         t->is_dir = isdir;
+        t->kind = isdir ? 0 : is_text(e->d_name) ? 1 : is_image(e->d_name) ? 2 : is_media(e->d_name) ? 3 : 4;
         t->size = (long)st.st_size;
         kept++;
     }
@@ -225,7 +243,101 @@ static void gal_load(const char *dir)
     qsort(ents, nent, sizeof ents[0], ent_cmp);
 }
 
+static void show_info(const char *path);
+
+/* --------------------------- text viewer / open --------------------------- */
+static lv_obj_t *open_modal_obj;
+static char open_path[300];
+
+static void text_back_cb(lv_event_t *e)
+{
+    (void)e;
+    k_rev();
+    k_nav(scr_gal);
+}
+
+static void open_text_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) { ui_toast("无法读取文件"); return; }
+    size_t cap = 256 * 1024, n;
+    char *buf = malloc(cap + 64);
+    if (!buf) { fclose(f); ui_toast("内存不足"); return; }
+    n = fread(buf, 1, cap, f);
+    fclose(f);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)buf[i];
+        if (c == 0 || (c < 32 && c != '\n' && c != '\r' && c != '\t')) buf[i] = ' ';
+    }
+    buf[n] = 0;
+    if (n == cap) strcat(buf, "\n\n…（文件较大，已截断）");
+    const char *base = strrchr(path, '/');
+    char title[80];
+    snprintf(title, sizeof title, "%s", base ? base + 1 : path);
+    lv_label_set_text(text_title, title);
+    lv_label_set_text(text_body, buf);
+    free(buf);
+    k_nav(scr_text);
+}
+
+static void modal_close(void)
+{
+    if (open_modal_obj) { lv_obj_del(open_modal_obj); open_modal_obj = NULL; }
+}
+
+static void modal_choice_cb(lv_event_t *e)
+{
+    int choice = (int)(intptr_t)lv_event_get_user_data(e);
+    char path[300];
+    snprintf(path, sizeof path, "%s", open_path);
+    modal_close();
+    if (choice == 1) open_text_file(path);
+    else if (choice == 2) ui_toast("图片查看器将在下一版接入");
+    else if (choice == 3) {
+        if (is_media(path)) ui_gallery_play(path);
+        else ui_toast("该文件不是视频或音频");
+    } else if (choice == 4) show_info(path);
+}
+
+static void modal_cancel_cb(lv_event_t *e) { (void)e; modal_close(); }
+
+static void open_modal(int i)
+{
+    if (i < 0 || i >= nent || ents[i].is_dir) return;
+    modal_close();
+    snprintf(open_path, sizeof open_path, "%s", ents[i].path);
+    open_modal_obj = mk_box(lv_layer_top(), 0, 0, SCR_W, SCR_H, 0x000000, LV_OPA_70, 0);
+    lv_obj_add_flag(open_modal_obj, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(open_modal_obj, modal_cancel_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *panel = mk_box(open_modal_obj, 0, 0, 520, 310, 0x14120F, LV_OPA_COVER, 0);
+    lv_obj_center(panel);
+    lv_obj_clear_flag(panel, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_border_width(panel, 1, 0);
+    lv_obj_set_style_border_color(panel, lv_color_hex(0xF2F0EC), 0);
+    lv_obj_set_style_border_opa(panel, (lv_opa_t)26, 0);
+    mk_label(panel, "打开方式", 24, C_TEXT, 24, 20);
+    lv_obj_t *name = mk_label(panel, ents[i].name, 15, C_DIM, 24, 62);
+    lv_obj_set_width(name, 472);
+    lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+    int y = 108;
+    mk_pill(panel, 24, y, 220, "文本打开", modal_choice_cb);
+    lv_obj_t *b = lv_obj_get_child(panel, lv_obj_get_child_cnt(panel) - 1);
+    if (b) lv_obj_add_event_cb(b, modal_choice_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
+    mk_pill(panel, 276, y, 220, "图片打开", modal_choice_cb);
+    b = lv_obj_get_child(panel, lv_obj_get_child_cnt(panel) - 1);
+    if (b) lv_obj_add_event_cb(b, modal_choice_cb, LV_EVENT_CLICKED, (void *)(intptr_t)2);
+    mk_pill(panel, 24, y + 54, 220, "视频/音频", modal_choice_cb);
+    b = lv_obj_get_child(panel, lv_obj_get_child_cnt(panel) - 1);
+    if (b) lv_obj_add_event_cb(b, modal_choice_cb, LV_EVENT_CLICKED, (void *)(intptr_t)3);
+    mk_pill(panel, 276, y + 54, 220, "文件信息", modal_choice_cb);
+    b = lv_obj_get_child(panel, lv_obj_get_child_cnt(panel) - 1);
+    if (b) lv_obj_add_event_cb(b, modal_choice_cb, LV_EVENT_CLICKED, (void *)(intptr_t)4);
+    mk_pill(panel, 24, y + 108, 472, "取消", modal_cancel_cb);
+}
+
 /* ------------------------------ browser UI ------------------------------ */
+static void open_text_file(const char *path);
+static void open_modal(int i);
 static void gal_row_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
@@ -234,7 +346,7 @@ static void gal_row_cb(lv_event_t *e)
         gal_load(ents[i].path);
         ui_gallery_rebuild();
     } else {
-        ui_gallery_play(ents[i].path);
+        open_modal(i);
     }
 }
 
@@ -264,10 +376,13 @@ void ui_gallery_rebuild(void)
         lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
 
         if (!ents[i].is_dir) {
-            char sz[24];
+            char meta[64], sz[24];
+            const char *kind = ents[i].kind == 1 ? "文本" : ents[i].kind == 2 ? "图片" :
+                               ents[i].kind == 3 ? (is_video(ents[i].name) ? "视频" : "音频") : "文件";
             human_size(ents[i].size, sz, sizeof sz);
-            lv_obj_t *s = mk_label(r, sz, 14, C_DIM, 490, 12);
-            lv_obj_set_width(s, 130);
+            snprintf(meta, sizeof meta, "%s · %s", kind, sz);
+            lv_obj_t *s = mk_label(r, meta, 14, C_DIM, 490, 12);
+            lv_obj_set_width(s, 150);
             lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_RIGHT, 0);
         }
         mk_box(gal_list, 6, y + ROW_H - 4, SCR_W - MARGIN * 2 - 18, 1,
@@ -324,6 +439,8 @@ static int video_start(const char *path)
         int e = open("/tmp/media-video.log", O_WRONLY | O_CREAT | O_TRUNC, 0666);
         if (e >= 0) { dup2(e, STDERR_FILENO); close(e); }
         setenv("XDG_RUNTIME_DIR", "/run/user/root", 1);
+        setenv("GST_PLUGIN_FEATURE_RANK",
+               "v4l2h264dec:MAX,v4l2h265dec:MAX,v4l2vp9dec:MAX,avdec_h264:PRIMARY+10", 1);
         /* add-borders keeps the aspect ratio: the frame is always 712x400 */
         execl("/bin/sh", "sh", "-c",
               "gst-launch-1.0 -q playbin uri=\"file://$1\" "
@@ -783,6 +900,30 @@ void ui_gallery_init(void)
     lv_label_set_long_mode(gal_path, LV_LABEL_LONG_DOT);
     gal_list = mk_list(scr_gal, TOP_H + 14);
 
+    /* text viewer */
+    scr_text = mk_screen("文本", text_back_cb);
+    text_title = mk_label(scr_text, "-", 17, C_TEXT, 320,
+                          (K_HEAD_H - lv_font_get_line_height(ui_font(17))) / 2);
+    lv_obj_set_width(text_title, K_W - K_PAD - 320);
+    lv_label_set_long_mode(text_title, LV_LABEL_LONG_DOT);
+    lv_obj_t *tv = lv_obj_create(scr_text);
+    lv_obj_set_pos(tv, MARGIN, TOP_H + 14);
+    lv_obj_set_size(tv, SCR_W - MARGIN * 2, SCR_H - TOP_H - 24);
+    lv_obj_set_style_bg_color(tv, lv_color_hex(0x14120F), 0);
+    lv_obj_set_style_bg_opa(tv, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(tv, 1, 0);
+    lv_obj_set_style_border_color(tv, lv_color_hex(0x232019), 0);
+    lv_obj_set_style_radius(tv, 0, 0);
+    lv_obj_set_style_pad_all(tv, 10, 0);
+    lv_obj_set_scroll_dir(tv, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(tv, LV_SCROLLBAR_MODE_AUTO);
+    text_body = lv_label_create(tv);
+    lv_obj_set_width(text_body, SCR_W - MARGIN * 2 - 24);
+    lv_label_set_long_mode(text_body, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(text_body, ui_font(17), 0);
+    lv_obj_set_style_text_color(text_body, lv_color_hex(0xE8E4DC), 0);
+    lv_label_set_text(text_body, "");
+
     /* player */
     scr_play = mk_screen("播放", play_back_cb);
     play_title = mk_label(scr_play, "-", 20, C_TEXT, 320,
@@ -858,6 +999,11 @@ void ui_show_gallery(void)
             if (d[0] == '/') snprintf(cur_dir, sizeof cur_dir, "%s", d);
         }
         fclose(f);
+    } else if (access(cur_dir, R_OK) != 0) {
+        const char *fallbacks[] = { "/mnt/media_rw/sd/DCIM", "/mnt/media_rw/emulated/DCIM",
+                                    "/mnt/media_rw/sd", "/mnt/media_rw/emulated", "/mnt/media_rw" };
+        for (size_t i = 0; i < sizeof fallbacks / sizeof fallbacks[0]; i++)
+            if (access(fallbacks[i], R_OK) == 0) { snprintf(cur_dir, sizeof cur_dir, "%s", fallbacks[i]); break; }
     }
     gal_load(cur_dir);
     ui_gallery_rebuild();

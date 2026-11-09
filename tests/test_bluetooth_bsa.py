@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 
 spec = importlib.util.spec_from_file_location('bt', Path(__file__).parents[1] / 'device/bluetooth-bsa.py')
 bt = importlib.util.module_from_spec(spec)
@@ -8,6 +10,23 @@ spec.loader.exec_module(bt)
 
 
 class BsaParsing(unittest.TestCase):
+    def test_bond_request_is_not_authentication_success(self):
+        with patch.object(bt, 'bridge', return_value=SimpleNamespace(returncode=0, stdout='SC_BT_PAIR bond=0\n')):
+            result = bt.pair('01:02:03:04:05:06')
+        self.assertTrue(result['requested'])
+        self.assertFalse(result['confirmed'])
+
+    def test_bond_failure_rejected(self):
+        with patch.object(bt, 'bridge', return_value=SimpleNamespace(returncode=0, stdout='SC_BT_PAIR bond=6\n')):
+            with self.assertRaises(RuntimeError):
+                bt.pair('01:02:03:04:05:06')
+
+    def test_invalid_address_never_calls_bridge(self):
+        with patch.object(bt, 'bridge') as bridge:
+            with self.assertRaises(ValueError):
+                bt.pair('invalid;command')
+            bridge.assert_not_called()
+
     def test_device_and_deduplication(self):
         raw = 'SC_BT_DEVICE 01:02:03:04:05:06 48656164736574\n' * 2
         self.assertEqual(bt.parse_devices(raw), [{'address': '01:02:03:04:05:06', 'name': 'Headset'}])

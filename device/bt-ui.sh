@@ -13,7 +13,7 @@ scan)
 pair)
     echo "正在配对…" > "$OUT/pair.txt"
     python3 "$SC/bluetooth-bsa.py" pair "$2" > "$OUT/pair.json" 2>"$OUT/pair.err"
-    if [ $? = 0 ]; then echo "配对请求完成；请在耳机上确认" > "$OUT/pair.txt";
+    if [ $? = 0 ]; then echo "请求已接受；认证未确认，不代表已连接" > "$OUT/pair.txt";
     else echo "配对失败；请让耳机保持配对模式" > "$OUT/pair.txt"; fi
     ;;
 audio-status)
