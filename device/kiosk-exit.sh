@@ -2,6 +2,8 @@
 # kiosk-exit.sh - leave kiosk exclusive mode: restore stock weston + DJI services.
 # Launched in the background when desktop-ui exits (unit uses KillMode=process).
 export XDG_RUNTIME_DIR=/run/user/root
+# Stop the optional mirror before restoring the stock compositor.
+/bin/systemctl stop storycam-display.service >/dev/null 2>&1 || true
 
 # 仅实验性 Rust 桌面会启动 QS；未安装时忽略。
 if [ -f /tmp/storycam-rust-qs ]; then

@@ -300,6 +300,9 @@ component SettingsPage inherits Rectangle {
                     NavRow { label: "🎧  蓝牙"; clicked => { root.open(13); } }
                 }
                 Card { height: 46px * Theme.s;
+                    NavRow { label: "外接显示器 · 复制屏幕"; clicked => { root.open(23); } }
+                }
+                Card { height: 46px * Theme.s;
                     NavRow { label: "🖥  系统信息"; clicked => { root.open(7); } }
                 }
                 Card { height: 46px * Theme.s;
@@ -994,6 +997,11 @@ export component AppWindow inherits Window {
     in-out property <bool> kb-sym: false;
 
     in-out property <bool> screen-off: false;
+    in-out property <string> display-status: "显示管理未启动";
+    in-out property <string> display-session;
+    in-out property <string> display-seen;
+    in-out property <bool> display-prompt: false;
+    callback display-choose(string);
 
     in-out property <int> kernel: 0;
     in-out property <[BtItem]> bt-list: [];
@@ -1296,7 +1304,27 @@ export component AppWindow inherits Window {
             background: #000000;
         }
 
-        if (kb-visible) : kbox := Rectangle {
+        if (screen == 23 || display-prompt) : Rectangle {
+            width: approot.width; height: approot.height; background: Theme.bg;
+            TouchArea { width: 100%; height: 100%; }
+            VerticalLayout {
+                padding: 18px * Theme.s; spacing: 14px * Theme.s;
+                TopBar { title: "外接显示器"; back => {
+                    if (root.display-prompt) { root.display-choose("device"); }
+                    else { root.back(); }
+                } }
+                Label { text: root.display-status; wrap: word-wrap; font-size: 15px * Theme.s; }
+                HorizontalLayout { spacing: 12px * Theme.s;
+                    Seg { text: "仅设备屏幕"; clicked => { root.display-choose("device"); } }
+                    Seg { text: "复制屏幕"; clicked => { root.display-choose("mirror"); } }
+                }
+                Dim { text: "仅外置屏幕 · 主屏触控板 / 键盘：后续实现"; }
+                Dim { text: "复制主屏全部画面，保留比例；外屏触控尚未适配。"; }
+                Rectangle { vertical-stretch: 1; background: transparent; }
+                Dim { text: "仅设备屏幕会忽略本次连接；拔插后重新询问。"; }
+            }
+        }
+        if (kb-visible && !display-prompt && screen != 23) : kbox := Rectangle {
             width: approot.width; height: 174px * Theme.s;
             y: approot.height - self.height;
             background: #00000055;

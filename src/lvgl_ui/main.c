@@ -68,6 +68,7 @@ int main(void)
     logic_init();          /* app logic + device backends (WiFi / backlight) */
     ui_create();           /* home screen */
     ui_settings_init();    /* settings / WiFi / password screens */
+    ui_external_display_init();
     ui_tools_init();       /* 工具 menu + 系统信息 + 任务管理器 */
     ui_gallery_init();     /* 相册 browser + player */
     ui_more_init();        /* 更多 (雷达 + AI) and the AI screens */
@@ -109,6 +110,7 @@ int main(void)
                 ui_show_tasks, ui_show_cpu, ui_show_temp, ui_show_charge,
                 ui_show_disp, ui_show_longlife, ui_show_hotspot,
                 ui_show_clip, ui_show_gallery, ui_show_more, ui_show_ai, ui_show_rdp,
+                ui_show_external_display,
             };
             int n = (int)(sizeof pages / sizeof pages[0]);
             pg = (pg + 1) % n;

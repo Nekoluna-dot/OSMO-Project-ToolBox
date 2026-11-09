@@ -188,6 +188,7 @@ static void set_back_cb(lv_event_t *e)   { (void)e; k_rev(); ui_show_home(); }
 static void set_wifi_cb(lv_event_t *e)   { (void)e; show_wifi_anim(0); }
 static void set_about_cb(lv_event_t *e)  { (void)e; ui_toast("桌面 v0.6 · 全屏模式"); }
 static void set_bt_cb(lv_event_t *e)     { (void)e; ui_show_bluetooth(); }
+static void set_external_cb(lv_event_t *e) { (void)e; ui_show_external_display(); }
 
 /* ---- auto screen off: tap the row to cycle the timeout ---- */
 static const int AC_STEPS[5] = { 0, 15, 30, 60, 300 };
@@ -439,6 +440,15 @@ static void build_settings(void)
     /* ---------- 显示与声音 ---------- */
     mk_group_label(body, y, "显示与声音");
     y += 16;
+    {
+        lv_obj_t *r = mk_plate(body, MARGIN, y, w, 46, 0);
+        lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+        row_press_style(r);
+        lv_obj_add_event_cb(r, set_external_cb, LV_EVENT_CLICKED, NULL);
+        mk_label(r, "外接显示器", 16, C_TEXT, 18, 4);
+        mk_label(r, "仅设备屏幕 / 复制屏幕", 11, C_DIM, 18, 25);
+    }
+    y += 50;
 
     lv_obj_t *r1 = mk_plate(body, MARGIN, y, w, 42, 0);
     mk_label(r1, "亮度", 16, C_TEXT, 18, y_lbl);

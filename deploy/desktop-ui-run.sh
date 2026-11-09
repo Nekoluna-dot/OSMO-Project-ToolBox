@@ -14,6 +14,10 @@ fi
 if [ -x "$SC/secondary-ui" ] && [ -f /etc/systemd/system/secondary-ui.service ]; then
     /bin/systemctl start --no-block secondary-ui.service >/tmp/secondary-service.log 2>&1 || true
 fi
+# Independent mirror service; never changes Weston configuration or small screen.
+if [ -f "$SC/external-display-enabled" ] && [ -x "$SC/storycam-mirror" ] && [ -f /etc/systemd/system/storycam-display.service ]; then
+    /bin/systemctl start --no-block storycam-display.service >/tmp/display-service.log 2>&1 || true
+fi
 # QS is explicitly enabled at installation; it may be used with either UI.
 if [ -f "$SC/qs-enabled" ] && [ -x "$SC/qs-daemon" ]; then
     touch /tmp/storycam-rust-qs

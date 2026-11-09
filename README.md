@@ -47,6 +47,8 @@ adb -s 123456789ABCDEF shell "systemctl stop desktop-ui"
 
 本地 Action-Desktop 的 Rust/Slint 桌面、QS 长按菜单和 Chrome 持久化会话作为可选功能提供；默认仍使用 LVGL，Rust 与 LVGL 可安装共存但不能同时运行。使用 `scripts/build-rust.ps1`、`scripts/build-qs.ps1` 构建后，可在 `deploy.ps1` 中分别指定 `-InstallRust`、`-InstallQs`、`-InstallBrowser`。安装、Chrome 来源、切换、回退与限制见 [实验性 Rust 桌面说明](docs/experimental-rust.md)。
 
+外接显示器研究已暂停，默认禁用：LVGL/Slint/Debian 选择 UI、宿主管理服务及实验后端源码已保留。用户已确认原厂私有协议彩条可见，**桌面复制、连续帧和外屏触控尚未完成**；不替换稳定桌面的显示补丁。现状、已知风险及恢复记录见 [外接显示器研究进度](docs/external-display-copy.md)。
+
 Debian 子系统同样为可选实验功能：安装时选择是否安装及 SD/内置媒体，默认 SD 上新建 16 GiB ext4 镜像；两个桌面均有入口。构建、安装、QS、触控板、配置恢复与限制见 [Debian 子系统说明](docs/experimental-debian.md)。不会复用或修改设备上已有的旧 Debian 镜像。
 
 ## 文档
@@ -57,6 +59,8 @@ Debian 子系统同样为可选实验功能：安装时选择是否安装及 SD/
 - **[docs/display-brightness.md](docs/display-brightness.md)** — 背光/亮度专题（含一次黑屏事故的记录）
 - **[docs/secondary-display-status.md](docs/secondary-display-status.md)** — 小屏界面、配置、验证与硬件限制
 - **[docs/experimental-debian.md](docs/experimental-debian.md)** — Debian 子系统、电脑打包/安装与实机验证
+- **[docs/external-display-copy.md](docs/external-display-copy.md)** — 外接显示器复制：UI、原厂逆向依据、安装与限制
+- **[docs/external-display-research.md](docs/external-display-research.md)** — 原厂显示栈离线逆向记录
 
 ## 设备约定
 

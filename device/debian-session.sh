@@ -36,6 +36,19 @@ mount --bind /run/user/root "$root/run/user/root"
 mount --bind "$ST/control" "$root/run/storycam"
 rm -f "$root/etc/resolv.conf"; cp /etc/resolv.conf "$root/etc/resolv.conf"
 if [ -e /etc/localtime ]; then rm -f "$root/etc/localtime"; cp -L /etc/localtime "$root/etc/localtime"; fi
+if [ -f "$SC/debian-display-panel.py" ]; then
+    cp "$SC/debian-display-panel.py" "$root/usr/local/bin/storycam-display-panel.py"
+    mkdir -p "$root/root/Desktop"
+    cat > "$root/root/Desktop/StoryCam-Display.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=外接显示器
+Exec=python3 /usr/local/bin/storycam-display-panel.py
+Icon=video-display
+Terminal=false
+EOF
+    chmod 755 "$root/root/Desktop/StoryCam-Display.desktop"
+fi
 cp "$SC/debian-input.py" "$root/usr/local/bin/storycam-input.py"
 cp "$SC/debian-touchpad.py" "$root/usr/local/bin/storycam_touchpad.py"
 cp "$SC/debian-touchpad-panel.py" "$root/usr/local/bin/storycam-touchpad-panel.py"
@@ -179,6 +192,10 @@ while [ ! -S "$root/tmp/.X11-unix/X79" ]; do
 done
 run /usr/bin/dbus-run-session -- /usr/bin/xfce4-session > "$ST/xfce.log" 2>&1 &
 session=$!; children="$children $session"
+if [ -f "$SC/debian-display-panel.py" ]; then
+    run /usr/bin/python3 /usr/local/bin/storycam-display-panel.py --watch > "$ST/display-panel.log" 2>&1 &
+    children="$children $!"
+fi
 run /usr/bin/python3 /usr/local/bin/storycam-input.py > "$ST/input.log" 2>&1 &
 input=$!; children="$children $input"
 # Onboard makes the touchscreen-only desktop usable without a USB keyboard.

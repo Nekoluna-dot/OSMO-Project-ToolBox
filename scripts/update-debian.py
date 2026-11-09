@@ -14,6 +14,8 @@ FILES = {
     'experimental/debian/performance.py': 'debian-performance.py',
     'experimental/debian/network-broker.py': 'debian-network-broker.py',
     'experimental/debian/network-panel.py': 'debian-network-panel.py',
+    'experimental/debian/display-panel.py': 'debian-display-panel.py',
+    'experimental/debian/touchpad-panel.py': 'debian-touchpad-panel.py',
     **{f'dist/{name}': name for name in ('qs-daemon', 'storycam-ui', 'lvgl-ui', 'secondary-ui')},
 }
 

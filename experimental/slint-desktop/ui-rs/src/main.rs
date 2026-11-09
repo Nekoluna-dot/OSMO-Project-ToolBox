@@ -608,6 +608,20 @@ fn seek_to(ui: &AppWindow, ctl: &Rc<RefCell<PlayerCtl>>, media_path: &Rc<RefCell
     start_player(ui, ctl, &path, target.max(0.0));
 }
 
+fn external_display_refresh(ui: &AppWindow) {
+    let values = read_kv("/run/storycam-display/external-display.txt");
+    let phase = values.get("phase").map(String::as_str).unwrap_or("stopped");
+    let session = values.get("session").cloned().unwrap_or_default();
+    ui.set_display_status(SharedString::from(values.get("message").cloned()
+        .unwrap_or_else(|| "外屏实验已暂停或服务未启动；复制尚未完成".into())));
+    ui.set_display_session(SharedString::from(session.clone()));
+    if phase == "prompt" && !session.is_empty() && ui.get_display_seen().as_str() != session {
+        ui.set_display_seen(SharedString::from(session));
+        ui.set_display_prompt(true);
+        ui.set_kb_visible(false);
+    } else if phase != "prompt" { ui.set_display_prompt(false); }
+}
+
 // ── main ────────────────────────────────────────────────────────────────────
 extern "C" fn on_signal(sig: libc::c_int) {
     // leave kiosk mode when the desktop service stops us (SIGTERM/SIGINT)
@@ -670,6 +684,7 @@ fn main() {
             match id {
                 1 => { secondary_refresh(&ui); ui.set_screen(1); }
                 19..=22 => { debian_status(&ui); ui.set_screen(id); }
+                23 => { external_display_refresh(&ui); ui.set_screen(23); }
                 2 => { let d = ui.get_file_path().to_string(); list_dir(&ui, &d); ui.set_screen(2); }
                 6 => { refresh_wifi_status(&ui); load_wifi_saved(&ui); ui.set_screen(6); }
                 7 => { load_sysinfo(&ui); ui.set_screen(7); }
@@ -1117,6 +1132,25 @@ fn main() {
         });
     }
 
+    {
+        let weak = ui.as_weak();
+        ui.on_display_choose(move |mode| {
+            let Some(ui) = weak.upgrade() else { return };
+            let session = ui.get_display_session().to_string();
+            if session.len() != 32 || !session.bytes().all(|c| c.is_ascii_hexdigit()) { return; }
+            if mode != "device" && mode != "mirror" { return; }
+            spawn_detached("/usr/bin/python3", &[&format!("{}/external-display.py", SC),
+                "choose", "--mode", mode.as_str(), "--session", &session]);
+            ui.set_display_prompt(false);
+        });
+    }
+    let display_timer = Timer::default();
+    {
+        let weak = ui.as_weak();
+        display_timer.start(TimerMode::Repeated, Duration::from_millis(500), move || {
+            if let Some(ui) = weak.upgrade() { external_display_refresh(&ui); }
+        });
+    }
     // timers
     let t1 = Timer::default();
     { let uiw = ui.as_weak(); t1.start(TimerMode::Repeated, Duration::from_secs(20), move || { if let Some(ui) = uiw.upgrade() { set_clock(&ui); } }); }

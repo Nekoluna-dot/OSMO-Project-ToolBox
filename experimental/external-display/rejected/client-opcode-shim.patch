@@ -1,0 +1,169 @@
+diff --git a/tools/libwfix.c b/tools/libwfix.c
+index 66f55f7..63b70d5 100644
+--- a/tools/libwfix.c
++++ b/tools/libwfix.c
+@@ -161,8 +161,8 @@ static void fix_interface(struct wl_interface_h *ifc)
+         if (ptr_ok((uintptr_t)m->name, 1) && !strcmp(m->name, "set_position"))
+             g_setpos = i;
+     }
+-    if (g_setpos >= 0)
+-        drop_method(ifc, g_setpos);
++    /* Keep DJI's private set_position.  Standard clients get a client-side
++     * opcode shim (wfix-client) instead of mutating the server interface. */
+     make_nullable(ifc);
+ }
+ 
+@@ -228,29 +228,6 @@ void wl_resource_set_implementation(void *resource, const void *implementation,
+     if (!real)
+         real = (wsif_t)dlsym(RTLD_NEXT, "wl_resource_set_implementation");
+ 
+-    if (!g_impl_done && resource && implementation) {
+-        const struct wl_object_hdr *hdr = (const struct wl_object_hdr *)resource;
+-        const struct wl_interface_h *ifc = hdr->interface;
+-        if (ifc && ifc->name && !strcmp(ifc->name, "xdg_toplevel")) {
+-            int k = g_setpos;
+-            if (k < 0) {
+-                struct wl_message_h *mm = (struct wl_message_h *)ifc->methods;
+-                for (int i = 0; i < ifc->method_count; i++)
+-                    if (ptr_ok((uintptr_t)mm[i].name, 1) &&
+-                        !strcmp(mm[i].name, "set_position"))
+-                        k = i;
+-            }
+-            if (k >= 0) {
+-                void **impl = (void **)implementation;
+-                const int n = 15; /* weston's original request count */
+-                make_writable(impl, (size_t)n * sizeof *impl);
+-                for (int i = k; i < n - 1; i++)
+-                    impl[i] = impl[i + 1];
+-                wlog("shifted impl at %d (n=%d)\n", k, n);
+-                g_impl_done = 1;
+-            }
+-        }
+-    }
+     real(resource, implementation, data, destroy);
+ }
+ 
+diff --git a/tools/wfix-client.c b/tools/wfix-client.c
+index e718f1a..9e0ff1a 100644
+--- a/tools/wfix-client.c
++++ b/tools/wfix-client.c
+@@ -1,25 +1,20 @@
+-/* wfix-client.c — LD_PRELOAD for standard Wayland clients on DJI's weston.
++/* wfix-client.c — client-side opcode shim for DJI's private xdg_toplevel.
+  *
+- * DJI patched xdg_toplevel (an extra request), so weston's request table does
+- * not line up with a standard client's: GStreamer's waylandsink calls
+- * xdg_toplevel.resize() and weston answers
+- *     "message too short, object (N), message resize(?ouu)"
+- * then drops the connection — the video never gets a window (audio keeps
+- * playing, which is exactly the "sound but no picture" symptom).
++ * The server interface has one extra request (set_position at opcode 6).
++ * Standard clients (LVGL, Slint, Chrome, nested Weston, Xwayland) therefore
++ * need every xdg_toplevel request at opcode >= 6 shifted by one.  DJI's own
++ * private clients must NOT load this shim.
+  *
+- * libwfix.so fixes the compositor side for the requests it knows about, but
+- * resize still slips through, so drop that one request on the client side.
+- * DJI's kiosk shell makes every toplevel fullscreen anyway, so a client that
+- * cannot ask for a size loses nothing.
+- *
+- * Build: zig cc -shared -fPIC -O2 -o wfix-client.so wfix-client.c
+- * Use:   LD_PRELOAD=/path/wfix-client.so gst-play-1.0 ...
++ * Build: zig cc -target aarch64-linux-gnu.2.35 -shared -fPIC -O2 \
++ *        -o wfix-client.so wfix-client.c -ldl
+  */
+ #define _GNU_SOURCE
+ #include <dlfcn.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <string.h>
++#include <wayland-client-core.h>
++#include <wayland-util.h>
+ 
+ struct wl_message_h {
+     const char *name;
+@@ -36,49 +31,50 @@ struct wl_interface_h {
+     const struct wl_message_h *events;
+ };
+ 
+-union wl_argument {
+-    int32_t i;
+-    uint32_t u;
+-    int32_t f;
+-    const char *s;
+-    void *o;
+-    uint32_t n;
+-    void *a;
+-    int32_t h;
++struct proxy_header {
++    const struct wl_interface_h *interface;
+ };
+ 
+-typedef void *(*marshal_t)(void *proxy, uint32_t opcode, const void *interface,
+-                           uint32_t version, uint32_t flags, union wl_argument *args);
++typedef struct wl_proxy *(*marshal_flags_t)(struct wl_proxy *, uint32_t,
++                                             const struct wl_interface *, uint32_t,
++                                             uint32_t, union wl_argument *);
++typedef void (*marshal_array_t)(struct wl_proxy *, uint32_t, union wl_argument *);
+ 
+-static int resize_opcode(const struct wl_interface_h *ifc)
++static uint32_t shifted(void *proxy, uint32_t opcode)
+ {
++    if (!proxy) return opcode;
++    const struct wl_interface_h *ifc = ((const struct proxy_header *)proxy)->interface;
+     if (!ifc || !ifc->name || strcmp(ifc->name, "xdg_toplevel") != 0)
+-        return -1;
+-    for (int i = 0; i < ifc->method_count; i++)
+-        if (ifc->methods[i].name && !strcmp(ifc->methods[i].name, "resize"))
+-            return i;
+-    return -1;
+-}
+-
+-void *wl_proxy_marshal_array_flags(void *proxy, uint32_t opcode, const void *interface,
+-                                   uint32_t version, uint32_t flags, union wl_argument *args)
+-{
+-    static marshal_t real;
+-    if (!real)
+-        real = (marshal_t)dlsym(RTLD_NEXT, "wl_proxy_marshal_array_flags");
+-
+-    const struct wl_interface_h *ifc = (const struct wl_interface_h *)interface;
+-    if (ifc && opcode == (uint32_t)resize_opcode(ifc)) {
++        return opcode;
++    /* Standard client interfaces have 14 requests; DJI's has 15. */
++    if (ifc->method_count >= 15)
++        return opcode;
++    if (opcode >= 6) {
+         static int logged;
+         if (!logged) {
+             logged = 1;
+             FILE *f = fopen("/tmp/wfix-client.log", "a");
+-            if (f) {
+-                fprintf(f, "dropped xdg_toplevel.resize (opcode %u)\n", opcode);
+-                fclose(f);
+-            }
++            if (f) { fprintf(f, "shift xdg_toplevel opcode %u -> %u\n", opcode, opcode + 1); fclose(f); }
+         }
+-        return NULL;                        /* swallow it */
++        return opcode + 1;
+     }
+-    return real(proxy, opcode, interface, version, flags, args);
++    return opcode;
++}
++
++struct wl_proxy *wl_proxy_marshal_array_flags(struct wl_proxy *proxy, uint32_t opcode,
++                                   const struct wl_interface *interface,
++                                   uint32_t version, uint32_t flags,
++                                   union wl_argument *args)
++{
++    static marshal_flags_t real;
++    if (!real) real = (marshal_flags_t)dlsym(RTLD_NEXT, "wl_proxy_marshal_array_flags");
++    return real(proxy, shifted(proxy, opcode), interface, version, flags, args);
++}
++
++void wl_proxy_marshal_array(struct wl_proxy *proxy, uint32_t opcode,
++                            union wl_argument *args)
++{
++    static marshal_array_t real;
++    if (!real) real = (marshal_array_t)dlsym(RTLD_NEXT, "wl_proxy_marshal_array");
++    real(proxy, shifted(proxy, opcode), args);
+ }

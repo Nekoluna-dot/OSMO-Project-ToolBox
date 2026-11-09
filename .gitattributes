@@ -8,6 +8,8 @@
 *.json text eol=lf
 *.ps1  text eol=crlf
 *.bat  text eol=crlf
+# Archived unified diffs contain context-only blank lines by design.
+experimental/external-display/rejected/*.patch text eol=lf -whitespace
 *.so   binary
 *.otf  binary
 *.ttf  binary

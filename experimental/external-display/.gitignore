@@ -1,0 +1,9 @@
+# Keep vendor binaries, firmware and runtime evidence outside the repository.
+stock/
+captures/
+*-captures/
+*.img
+*.so
+*.so.*
+*.log
+*.edid

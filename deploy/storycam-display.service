@@ -1,0 +1,20 @@
+[Unit]
+Description=StoryCam external display copy (opt-in)
+After=init_display.service
+PartOf=desktop-ui.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+ConditionPathExists=/mnt/media_rw/emulated/StoryCam/external-display-enabled
+
+[Service]
+Type=simple
+Environment=XDG_RUNTIME_DIR=/run/user/root
+Environment=WAYLAND_DISPLAY=wayland-1
+ExecStart=/usr/bin/python3 /mnt/media_rw/emulated/StoryCam/external-display.py daemon
+KillMode=control-group
+TimeoutStopSec=4
+Restart=on-failure
+RestartSec=3
+Nice=5
+
+# Started by desktop-ui-run.sh only. Do not enable for the stock camera UI.

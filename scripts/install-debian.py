@@ -112,6 +112,7 @@ def main():
     push(ROOT / 'experimental/debian/input-bridge.py', f'{SC}/debian-input.py')
     push(ROOT / 'experimental/debian/touchpad.py', f'{SC}/debian-touchpad.py')
     push(ROOT / 'experimental/debian/touchpad-panel.py', f'{SC}/debian-touchpad-panel.py')
+    push(ROOT / 'experimental/debian/display-panel.py', f'{SC}/debian-display-panel.py')
     push(ROOT / 'experimental/debian/bluetooth-panel.py', f'{SC}/debian-bluetooth-panel.py')
     push(ROOT / 'device/bluetooth-bsa.py', f'{SC}/bluetooth-bsa.py')
     push(ROOT / 'device/bt-ui.sh', f'{SC}/bt-ui.sh')
