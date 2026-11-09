@@ -23,6 +23,10 @@ if [ -f "$SC/qs-enabled" ] && [ -x "$SC/qs-daemon" ]; then
     touch /tmp/storycam-rust-qs
     /bin/systemctl start qs.service >/tmp/qs-service.log 2>&1 &
 fi
+# Last-resort guard: if the desktop process crashes, restore stock camera.
+if [ -x "$SC/desktop-watchdog.sh" ]; then
+    "$SC/desktop-watchdog.sh" $$ >/dev/null 2>&1 &
+fi
 exec env XDG_RUNTIME_DIR=/run/user/root \
          WAYLAND_DISPLAY=wayland-1 \
          HOME=/tmp \

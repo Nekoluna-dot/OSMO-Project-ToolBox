@@ -53,9 +53,7 @@ start)
         VS=waylandsink
         EXTRA="--no-interactive"     # a video plays to the end and exits by itself
     fi
-    WAYLAND_DISPLAY=wayland-1 setsid script -q -c \
-        "gst-play-1.0 $EXTRA --audiosink=pulsesink --videosink=$VS '$file'" /dev/null \
-        < "$CMD" > "$OUT" 2>&1 &
+    WAYLAND_DISPLAY=wayland-1 setsid script -q -c         "gst-play-1.0 $EXTRA --audiosink=pulsesink --videosink=$VS '$file'" /dev/null         < "$CMD" > "$OUT" 2>&1 &
     echo $! > "$PID"
     sleep 1
     echo "started $mode $(cat "$PID" 2>/dev/null)"

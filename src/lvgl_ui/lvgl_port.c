@@ -385,6 +385,16 @@ int lvgl_port_wait(uint32_t ms)
 
 /* Ignore the current press until the finger lifts: used when a tap only wakes
  * the screen, so it must not also activate whatever is under it. */
+int lvgl_port_touch_points(int *x1, int *y1, int *x2, int *y2)
+{
+    if (!current.down) return 0;
+    *x1 = current.x; *y1 = current.y;
+    if (!touch.down2) return 1;
+    *x2 = touch.ry2; if (*x2 < 0) *x2 = 0; if (*x2 > 711) *x2 = 711;
+    *y2 = 399 - touch.rx2; if (*y2 < 0) *y2 = 0; if (*y2 > 399) *y2 = 399;
+    return 2;
+}
+
 void lvgl_port_swallow_touch(void)
 {
     if (indev) lv_indev_wait_release(indev);

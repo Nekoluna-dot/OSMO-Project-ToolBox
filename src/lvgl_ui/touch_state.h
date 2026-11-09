@@ -6,7 +6,7 @@
 struct touch_sample { int x, y, down; };
 #define TOUCH_QUEUE_SIZE 256
 struct touch_state {
-    int rx, ry, down, slot, dropped, overflow;
+    int rx, ry, down, rx2, ry2, down2, slot, dropped, overflow;
     unsigned head, count;
     struct touch_sample last, queue[TOUCH_QUEUE_SIZE];
 };

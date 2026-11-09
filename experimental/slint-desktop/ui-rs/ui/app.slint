@@ -376,6 +376,7 @@ component ReaderPage inherits Rectangle {
 component ImagePage inherits Rectangle {
     in property <string> heading;
     in property <image> src;
+    in-out property <float> scale: 1.0;
     callback back();
     VerticalLayout {
         padding: 12px * Theme.s; spacing: 6px * Theme.s;
@@ -383,7 +384,15 @@ component ImagePage inherits Rectangle {
         ib := Rectangle {
             vertical-stretch: 1; border-radius: Theme.r-card; background: Theme.card;
             border-width: 1px; border-color: Theme.border; clip: true;
-            Image { width: ib.width; height: ib.height; image-fit: contain; source: root.src; }
+            Image {
+                x: (ib.width - ib.width * root.scale) / 2;
+                y: (ib.height - ib.height * root.scale) / 2;
+                width: ib.width * root.scale; height: ib.height * root.scale;
+                image-fit: contain; source: root.src;
+            }
+            ta := TouchArea {
+                double-clicked => { root.scale = root.scale > 1.2 ? 1.0 : 2.0; }
+            }
         }
     }
 }
@@ -957,6 +966,7 @@ export component AppWindow inherits Window {
     in-out property <string> text-body: "";
     in-out property <image> image-src;
     in-out property <string> image-title: "";
+    in-out property <float> image-scale: 1.0;
     in-out property <string> open-name: "";
 
     in-out property <string> video-title: "";
@@ -1114,7 +1124,7 @@ export component AppWindow inherits Window {
         }
         if (screen == 4) : ImagePage {
             width: approot.width; height: approot.height;
-            heading: root.image-title; src: root.image-src;
+            heading: root.image-title; src: root.image-src; scale <=> root.image-scale;
             back => { root.back(); }
         }
         if (screen == 5) : PlayerPage {

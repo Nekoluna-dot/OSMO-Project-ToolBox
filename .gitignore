@@ -7,6 +7,9 @@ release/
 *.bmp
 *.zip
 
+# 手动导入的 VLC 开发头文件/运行时（体积大，按需导入）
+sysroot/vlc/
+
 # 工具链（169MB，按需下载：scripts/get-toolchain.ps1）
 tools/zig-*/
 

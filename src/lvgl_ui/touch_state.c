@@ -31,6 +31,10 @@ void touch_state_feed(struct touch_state *s, const struct input_event *ev)
             if (ev->code == ABS_MT_POSITION_X) s->rx = ev->value;
             else if (ev->code == ABS_MT_POSITION_Y) s->ry = ev->value;
             else if (ev->code == ABS_MT_TRACKING_ID) s->down = ev->value >= 0;
+        } else if (s->slot == 1) {
+            if (ev->code == ABS_MT_POSITION_X) s->rx2 = ev->value;
+            else if (ev->code == ABS_MT_POSITION_Y) s->ry2 = ev->value;
+            else if (ev->code == ABS_MT_TRACKING_ID) s->down2 = ev->value >= 0;
         }
     }
     if (ev->type != EV_SYN || ev->code != SYN_REPORT) return;

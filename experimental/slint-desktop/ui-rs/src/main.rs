@@ -251,16 +251,12 @@ fn start_player(ui: &AppWindow, ctl: &Rc<RefCell<PlayerCtl>>, path: &str, offset
 
     let mut uri = format!("file://{}", path);
     if offset > 0.5 { uri.push_str(&format!("#t={}", offset as u64)); }
-    let sink = format!(
-        "videoscale add-borders=true ! videoconvert ! video/x-raw,format=RGBA,width={},height={} ! fdsink fd=1 sync=true",
-        VW, VH
-    );
-    let child = Command::new("gst-launch-1.0")
-        .arg("-q").arg("playbin")
-        .arg(format!("uri={}", uri))
-        .arg(format!("video-sink={}", sink))
-        .arg("audio-sink=pulsesink")
-        .env("GST_PLUGIN_FEATURE_RANK", "v4l2h264dec:MAX,v4l2h265dec:MAX,v4l2vp9dec:MAX,avdec_h264:PRIMARY+10")
+    let child = Command::new(format!("{}/storycam-player.sh", SC))
+        .arg("--file").arg(path)
+        .arg("--width").arg(VW.to_string())
+        .arg("--height").arg(VH.to_string())
+        .arg("--format").arg("RGBA")
+        .arg("--start").arg(format!("{:.3}", offset))
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null())
         .spawn();
     match child {
@@ -590,6 +586,7 @@ fn open_by_kind(ui: &AppWindow, ctl: &Rc<RefCell<PlayerCtl>>, media_path: &Rc<Re
         }
         "image" => {
             ui.set_image_title(SharedString::from(name));
+            ui.set_image_scale(1.0);
             ui.set_image_src(slint::Image::load_from_path(full).unwrap_or_else(|_| empty_image()));
             ui.set_screen(4);
         }
@@ -1213,6 +1210,7 @@ fn main() {
             let mut track = [-1i32; 8];
             let mut down = false;
             let mut last = (0f32, 0f32);
+            let mut last_pinch = 0f32;
             loop {
                 let Some(dev) = rear_touch_device() else {
                     std::thread::sleep(Duration::from_secs(1)); continue;
@@ -1251,6 +1249,34 @@ fn main() {
                             _ => {}
                         }
                     } else if typ == 0 {
+                        let active: Vec<(i32, i32)> = (0..8)
+                            .filter(|s| track[*s] >= 0)
+                            .map(|s| (xs[s], ys[s]))
+                            .collect();
+                        if active.len() >= 2 {
+                            let (px1, py1) = active[0];
+                            let (px2, py2) = active[1];
+                            let (lx1, ly1) = (py1 as f32, 400.0 - px1 as f32);
+                            let (lx2, ly2) = (py2 as f32, 400.0 - px2 as f32);
+                            let dist = ((lx2 - lx1).powi(2) + (ly2 - ly1).powi(2)).sqrt();
+                            if last_pinch > 1.0 && dist > 1.0 {
+                                let weak = weak.clone();
+                                let ratio = dist / last_pinch;
+                                let _ = slint::invoke_from_event_loop(move || {
+                                    if let Some(ui) = weak.upgrade() {
+                                        if ui.get_screen() == 4 {
+                                            let next = (ui.get_image_scale() * ratio).clamp(1.0, 4.0);
+                                            ui.set_image_scale(next);
+                                        }
+                                    }
+                                });
+                            }
+                            last_pinch = dist;
+                            down = false;
+                            last = (lx1, ly1);
+                            continue;
+                        }
+                        last_pinch = 0.0;
                         let mut cur: Option<(i32, i32)> = None;
                         for s in 0..8 {
                             if track[s] >= 0 { cur = Some((xs[s], ys[s])); break; }

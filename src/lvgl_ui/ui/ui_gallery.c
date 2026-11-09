@@ -15,6 +15,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,7 +55,14 @@ struct ent {
 
 struct lrc { int ms; char text[96]; };
 
-static lv_obj_t *scr_gal, *scr_play, *scr_video, *scr_text;
+static lv_obj_t *scr_gal, *scr_play, *scr_video, *scr_text, *scr_image, *img_obj, *img_status;
+static lv_img_dsc_t img_dsc;
+static uint8_t *img_buf;
+static int image_fd = -1, image_fill;
+static pid_t image_pid;
+static int image_zoom = 128;
+static int pinch_last;
+static int64_t last_img_tap;
 static lv_obj_t *gal_list, *gal_path, *text_title, *text_body;
 static lv_obj_t *play_title, *play_state, *play_bar, *play_time;
 static lv_obj_t *play_lyric, *play_btn_pp;
@@ -245,6 +253,125 @@ static void gal_load(const char *dir)
 
 static void show_info(const char *path);
 
+/* ------------------------------ image viewer ------------------------------ */
+#define IMG_W 1280
+#define IMG_H 800
+#define IMG_BYTES ((size_t)IMG_W * IMG_H * 4)
+
+static void image_stop(void)
+{
+    if (image_pid > 0) { kill(image_pid, SIGTERM); waitpid(image_pid, NULL, WNOHANG); image_pid = 0; }
+    if (image_fd >= 0) { close(image_fd); image_fd = -1; }
+    image_fill = 0;
+}
+
+static void image_apply_zoom(void)
+{
+    if (!img_obj) return;
+    int sw = IMG_W * image_zoom / 256;
+    int sh = IMG_H * image_zoom / 256;
+    lv_img_set_zoom(img_obj, image_zoom);
+    lv_obj_set_pos(img_obj, (SCR_W - sw) / 2, (SCR_H - sh) / 2);
+}
+
+static void image_back_cb(lv_event_t *e)
+{
+    (void)e;
+    image_stop();
+    k_rev();
+    k_nav(scr_gal);
+}
+
+static void image_click_cb(lv_event_t *e)
+{
+    (void)e;
+    int64_t now = lv_tick_get();
+    if (last_img_tap && now - last_img_tap < 350) {
+        image_zoom = image_zoom >= 250 ? 128 : 512;
+        image_apply_zoom();
+        last_img_tap = 0;
+    } else {
+        last_img_tap = now;
+    }
+}
+
+static int image_start(const char *path)
+{
+    image_stop();
+    if (!img_buf) img_buf = malloc(IMG_BYTES);
+    if (!img_buf) { ui_toast("图片内存不足"); return -1; }
+    memset(img_buf, 0, IMG_BYTES);
+    int fds[2];
+    if (pipe(fds) < 0) return -1;
+    pid_t p = fork();
+    if (p == 0) {
+        dup2(fds[1], STDOUT_FILENO);
+        close(fds[0]); close(fds[1]);
+        int lg = open("/tmp/storycam-image.log", O_WRONLY|O_CREAT|O_TRUNC, 0666);
+        if (lg >= 0) { dup2(lg, STDERR_FILENO); close(lg); }
+        execl(SC "/storycam-player.sh", "storycam-player.sh", "--file", path,
+              "--width", "1280", "--height", "800", "--format", "BGRA", "--still", (char *)NULL);
+        _exit(127);
+    }
+    close(fds[1]);
+    if (p < 0) { close(fds[0]); return -1; }
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    image_fd = fds[0]; image_pid = p; image_fill = 0;
+    if (img_status) { lv_obj_clear_flag(img_status, LV_OBJ_FLAG_HIDDEN); lv_label_set_text(img_status, "正在解码图片…"); }
+    return 0;
+}
+
+static void image_tick(lv_timer_t *t)
+{
+    (void)t;
+    if (!scr_image || lv_scr_act() != scr_image) return;
+    if (image_fd >= 0) {
+        ssize_t n = read(image_fd, img_buf + image_fill, IMG_BYTES - (size_t)image_fill);
+        if (n > 0) image_fill += (int)n;
+        if (image_fill == (int)IMG_BYTES) {
+            img_dsc.header.always_zero = 0;
+            img_dsc.header.cf = LV_IMG_CF_TRUE_COLOR;
+            img_dsc.header.w = IMG_W;
+            img_dsc.header.h = IMG_H;
+            img_dsc.data_size = IMG_BYTES;
+            img_dsc.data = img_buf;
+            lv_img_set_src(img_obj, &img_dsc);
+            image_zoom = 128;
+            image_apply_zoom();
+            if (img_status) lv_obj_add_flag(img_status, LV_OBJ_FLAG_HIDDEN);
+            image_stop();
+        } else if (n == 0) {
+            if (image_fill == 0 && img_status) lv_label_set_text(img_status, "图片无法解码");
+            image_stop();
+        } else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+            image_stop();
+            if (img_status) lv_label_set_text(img_status, "图片读取失败");
+        }
+    }
+    int x1, y1, x2, y2;
+    if (lvgl_port_touch_points(&x1, &y1, &x2, &y2) == 2) {
+        int dx = x2 - x1, dy = y2 - y1;
+        int dist = (int)sqrt((double)dx*dx + (double)dy*dy);
+        if (pinch_last > 0 && dist > 0) {
+            image_zoom = image_zoom * dist / pinch_last;
+            if (image_zoom < 64) image_zoom = 64;
+            if (image_zoom > 1024) image_zoom = 1024;
+            image_apply_zoom();
+        }
+        pinch_last = dist;
+    } else {
+        pinch_last = 0;
+    }
+}
+
+static void open_image_file(const char *path)
+{
+    k_nav(scr_image);
+    if (image_start(path) < 0) { ui_toast("图片启动失败"); }
+}
+
+static void show_info(const char *path);
+
 /* --------------------------- text viewer / open --------------------------- */
 static lv_obj_t *open_modal_obj;
 static char open_path[300];
@@ -292,7 +419,7 @@ static void modal_choice_cb(lv_event_t *e)
     snprintf(path, sizeof path, "%s", open_path);
     modal_close();
     if (choice == 1) open_text_file(path);
-    else if (choice == 2) ui_toast("图片查看器将在下一版接入");
+    else if (choice == 2) open_image_file(path);
     else if (choice == 3) {
         if (is_media(path)) ui_gallery_play(path);
         else ui_toast("该文件不是视频或音频");
@@ -320,16 +447,16 @@ static void open_modal(int i)
     lv_obj_set_width(name, 472);
     lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
     int y = 108;
-    mk_pill(panel, 24, y, 220, "文本打开", modal_choice_cb);
+    mk_pill(panel, 24, y, 220, "文本打开", NULL);
     lv_obj_t *b = lv_obj_get_child(panel, lv_obj_get_child_cnt(panel) - 1);
     if (b) lv_obj_add_event_cb(b, modal_choice_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-    mk_pill(panel, 276, y, 220, "图片打开", modal_choice_cb);
+    mk_pill(panel, 276, y, 220, "图片打开", NULL);
     b = lv_obj_get_child(panel, lv_obj_get_child_cnt(panel) - 1);
     if (b) lv_obj_add_event_cb(b, modal_choice_cb, LV_EVENT_CLICKED, (void *)(intptr_t)2);
-    mk_pill(panel, 24, y + 54, 220, "视频/音频", modal_choice_cb);
+    mk_pill(panel, 24, y + 54, 220, "视频/音频", NULL);
     b = lv_obj_get_child(panel, lv_obj_get_child_cnt(panel) - 1);
     if (b) lv_obj_add_event_cb(b, modal_choice_cb, LV_EVENT_CLICKED, (void *)(intptr_t)3);
-    mk_pill(panel, 276, y + 54, 220, "文件信息", modal_choice_cb);
+    mk_pill(panel, 276, y + 54, 220, "文件信息", NULL);
     b = lv_obj_get_child(panel, lv_obj_get_child_cnt(panel) - 1);
     if (b) lv_obj_add_event_cb(b, modal_choice_cb, LV_EVENT_CLICKED, (void *)(intptr_t)4);
     mk_pill(panel, 24, y + 108, 472, "取消", modal_cancel_cb);
@@ -439,14 +566,9 @@ static int video_start(const char *path)
         int e = open("/tmp/media-video.log", O_WRONLY | O_CREAT | O_TRUNC, 0666);
         if (e >= 0) { dup2(e, STDERR_FILENO); close(e); }
         setenv("XDG_RUNTIME_DIR", "/run/user/root", 1);
-        setenv("GST_PLUGIN_FEATURE_RANK",
-               "v4l2h264dec:MAX,v4l2h265dec:MAX,v4l2vp9dec:MAX,avdec_h264:PRIMARY+10", 1);
-        /* add-borders keeps the aspect ratio: the frame is always 712x400 */
-        execl("/bin/sh", "sh", "-c",
-              "gst-launch-1.0 -q playbin uri=\"file://$1\" "
-              "video-sink=\"videoscale add-borders=true ! videoconvert ! "
-              "video/x-raw,format=BGRA,width=712,height=400 ! fdsink fd=1 sync=true\" "
-              "audio-sink=pulsesink", "sh", path, (char *)NULL);
+        execl(SC "/storycam-player.sh", "storycam-player.sh",
+              "--file", path, "--width", "712", "--height", "400",
+              "--format", "BGRA", (char *)NULL);
         _exit(127);
     }
     close(fds[1]);
@@ -600,6 +722,14 @@ static void media_progress(int *pos, int *dur, int *paused)
     buf[n] = 0;
     fclose(f);
 
+    char *vlc = strrchr(buf, 'S');
+    if (vlc && strncmp(vlc, "SC_VLC_POS ", 11) == 0) {
+        long long pms = 0, dms = 0; int vp = 0;
+        if (sscanf(vlc + 11, "%lld %lld %d", &pms, &dms, &vp) == 3) {
+            *pos = (int)pms; *dur = (int)dms; *paused = vp;
+            return;
+        }
+    }
     char *best = NULL, *p = buf;
     while ((p = strstr(p, " / ")) != NULL) { best = p; p++; }
     if (best) {
@@ -820,7 +950,7 @@ static int media_finished(void)
     size_t n = fread(buf, 1, sizeof buf - 1, f);
     buf[n] = 0;
     fclose(f);
-    return strstr(buf, "播放列表已结束") != NULL;
+    return strstr(buf, "播放列表已结束") != NULL || strstr(buf, "SC_VLC end") != NULL;
 }
 
 static void play_tick(lv_timer_t *t)
@@ -923,6 +1053,15 @@ void ui_gallery_init(void)
     lv_obj_set_style_text_font(text_body, ui_font(17), 0);
     lv_obj_set_style_text_color(text_body, lv_color_hex(0xE8E4DC), 0);
     lv_label_set_text(text_body, "");
+
+    /* image viewer */
+    scr_image = mk_screen("图片", image_back_cb);
+    img_obj = lv_img_create(scr_image);
+    lv_obj_set_pos(img_obj, 0, 0);
+    lv_obj_add_flag(img_obj, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(img_obj, image_click_cb, LV_EVENT_CLICKED, NULL);
+    img_status = mk_label(scr_image, "正在解码图片…", 18, C_DIM, MARGIN, 120);
+    lv_timer_create(image_tick, 25, NULL);
 
     /* player */
     scr_play = mk_screen("播放", play_back_cb);
