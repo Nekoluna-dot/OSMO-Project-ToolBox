@@ -732,7 +732,7 @@ static void build_chg(void)
 
 /* ------------------------------ 工具 menu ------------------------------ */
 struct toolrow { const char *title, *sub; int id; };
-#define NTOOLS 13
+#define NTOOLS 14
 static const struct toolrow TOOLS[NTOOLS] = {
     { "远程桌面",   "连接到电脑桌面",        8 },
     { "系统信息",   "系统 · 硬件 · 身份",    0 },
@@ -747,6 +747,7 @@ static const struct toolrow TOOLS[NTOOLS] = {
     { "屏幕截图",   "存到 /tmp/screen.bmp", 5 },
     { "重启桌面",   "重启 desktop-ui 服务",  6 },
     { "关机",       "关闭设备电源",          7 },
+    { "重启至 Android", "一次性启动 Android 12 · 失败回原系统", 13 },
 };
 
 static void do_restart(void)
@@ -754,6 +755,19 @@ static void do_restart(void)
     /* outlive ourselves: systemd brings the unit back after we die */
     if (system("setsid sh -c 'sleep 1; systemctl restart desktop-ui' >/dev/null 2>&1 &") < 0) { /* ignore */ }
     ui_toast("正在重启桌面…");
+}
+
+static void do_android(void)
+{
+    if (access("/data/Action5Android/boot-control.py", R_OK) != 0) {
+        ui_toast("Android 启动入口未安装"); return;
+    }
+    if (access("/run/storycam-debian/running", F_OK) == 0) {
+        ui_toast("请先退出 Debian"); return;
+    }
+    if (system("systemd-run --unit=action5-android-request --collect /usr/bin/python3 /data/Action5Android/boot-control.py request >/tmp/android-request.log 2>&1") != 0)
+        ui_toast("启动请求失败，请检查日志");
+    else ui_toast("正在重启进入 Android…");
 }
 
 static void do_poweroff(void)
@@ -787,6 +801,9 @@ static void tool_row_cb(lv_event_t *e)
     case 10: ui_show_longlife(); break;
     case 11: ui_show_hotspot();  break;
     case 12: ui_show_clip();     break;
+    case 13:
+        ask_confirm("重启至 Android？", "会退出当前界面并重启相机", "仅本次进入 Android；失败回原系统", "重启", do_android);
+        break;
     default:
         break;
     }
@@ -794,7 +811,7 @@ static void tool_row_cb(lv_event_t *e)
 
 /* 分组：一屏可点项 <=5 是小屏的硬预算，13 项必须切开 */
 static const int GRP_SYS[]  = { 0, 1, 2, 3, 4 };
-static const int GRP_DISP[] = { 9, 10, 11 };
+static const int GRP_DISP[] = { 9, 10, 11, 13 };
 static const int GRP_MISC[] = { 12, 8, 5, 6, 7 };
 
 static const struct toolrow *by_id(int id)

@@ -3,6 +3,7 @@
 #include "logic.h"
 #include "logic_ext.h"
 #include "kit/kit.h"
+#include "ui_android.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,6 +50,7 @@ static void refresh(lv_timer_t *t)
 static void home(lv_event_t *e){(void)e;k_rev();ui_show_home();}
 static void list(lv_event_t *e){(void)e;k_nav_back(pages[0]);}
 static void debian(lv_event_t *e){(void)e;refresh(NULL);k_nav(pages[1]);}
+static void android(lv_event_t *e){(void)e;ui_show_android();}
 static void back_debian(lv_event_t *e){(void)e;k_nav_back(pages[1]);}
 static void back_settings(lv_event_t *e){(void)e;k_nav_back(pages[2]);}
 static void back_storage(lv_event_t *e){(void)e;k_nav_back(pages[3]);}
@@ -78,7 +80,8 @@ void ui_show_subsystem(void)
     if(!pages[0]) {
         pages[0]=k_screen("子系统 · 实验性",home,NULL,NULL,NULL);
         k_list_row(pages[0],86,676,"Debian","原生 ARM64 · 可调整大小的 ext4 镜像",debian,NULL);
-        k_label(pages[0],"共享相机内核，不是安全沙箱。仅安装可信 rootfs。",k_font(15),K_DIM,18,180);
+        k_list_row(pages[0],143,676,"Android","原生 ARM64 · CPU 核心 / 调度器 · 一次性启动",android,NULL);
+        k_label(pages[0],"共享相机内核，不是安全沙箱。CPU0 始终保留。\nAndroid 仅在点击启动时切换，默认开机仍回原厂系统。",k_font(15),K_DIM,18,200);
         pages[1]=k_screen("Debian",list,NULL,NULL,NULL);
         k_button(pages[1],18,80,200,"启动",start,NULL);
         k_button(pages[1],242,80,200,"设置",settings,NULL);
