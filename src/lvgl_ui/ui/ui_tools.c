@@ -765,9 +765,9 @@ static void do_android(void)
     if (access("/run/storycam-debian/running", F_OK) == 0) {
         ui_toast("请先退出 Debian"); return;
     }
-    if (system("systemd-run --unit=action5-android-request --collect /usr/bin/python3 /data/Action5Android/boot-control.py request >/tmp/android-request.log 2>&1") != 0)
-        ui_toast("启动请求失败，请检查日志");
-    else ui_toast("正在重启进入 Android…");
+    if (system("systemd-run --unit=action5-android-start --collect /bin/sh /mnt/media_rw/emulated/Action5Android/boot-once.sh >/tmp/android-request.log 2>&1") != 0)
+        ui_toast("启动失败，请检查 /tmp/android-request.log");
+    else ui_toast("正在切换到 Android…");
 }
 
 static void do_poweroff(void)
