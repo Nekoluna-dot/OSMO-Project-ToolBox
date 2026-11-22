@@ -560,6 +560,16 @@ fn debian_status(ui: &AppWindow) {
     ui.set_debian_status(SharedString::from(s));
 }
 
+fn android_status(ui: &AppWindow) {
+    let s = run_sh(&format!("{}/android-control.sh", SC), &["status"]);
+    let get = |key: &str| s.lines().find_map(|line| line.strip_prefix(&format!("{key}="))).unwrap_or("").to_string();
+    let size = get("size_mib");
+    if !size.is_empty() {
+        ui.set_android_size(SharedString::from(size));
+    }
+    ui.set_android_status(SharedString::from(s));
+}
+
 fn run_while_hidden(ui: &AppWindow, script: &str, args: &[&str]) {
     // The browser (seat-proxy) and OSK map their own surfaces AFTER the desktop
     // window, so they stack on top naturally — no need to hide/show the desktop
@@ -691,6 +701,7 @@ fn main() {
                 1 => { secondary_refresh(&ui); ui.set_screen(1); }
                 19..=22 => { debian_status(&ui); ui.set_screen(id); }
                 23 => { external_display_refresh(&ui); ui.set_screen(23); }
+                24 => { android_status(&ui); ui.set_screen(24); }
                 2 => { let d = ui.get_file_path().to_string(); list_dir(&ui, &d); ui.set_screen(2); }
                 6 => { refresh_wifi_status(&ui); load_wifi_saved(&ui); ui.set_screen(6); }
                 7 => { load_sysinfo(&ui); ui.set_screen(7); }
@@ -750,6 +761,35 @@ fn main() {
                     if let Some(ui) = weak.upgrade() { debian_status(&ui); }
                 });
             });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_android_action(move |action| {
+            let Some(ui) = weak.upgrade() else { return };
+            match action.as_str() {
+                "start" => {
+                    ui.set_android_status(SharedString::from("正在切换到 Android…"));
+                    spawn_detached(&format!("{}/android-control.sh", SC), &["start"]);
+                }
+                "status" => android_status(&ui),
+                a if a.starts_with("resize:") => {
+                    let target = a[7..].trim().to_string();
+                    if target.is_empty() || !target.chars().all(|c| c.is_ascii_digit()) {
+                        ui.set_android_status(SharedString::from("目标 MiB 必须是整数"));
+                        return;
+                    }
+                    let weak = ui.as_weak();
+                    ui.set_android_status(SharedString::from("镜像调整中，请勿断电…"));
+                    std::thread::spawn(move || {
+                        let _ = run_sh(&format!("{}/android-control.sh", SC), &["resize", &target]);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = weak.upgrade() { android_status(&ui); }
+                        });
+                    });
+                }
+                _ => android_status(&ui),
+            }
         });
     }
     {
@@ -961,6 +1001,11 @@ fn main() {
                     let _ = Command::new("sh").arg("-c").arg("sleep 0.5; systemctl restart desktop-ui").spawn();
                     std::thread::spawn(|| { std::thread::sleep(Duration::from_millis(300)); std::process::exit(0); });
                 }
+                "android" => {
+                    if Path::new(&format!("{}/android-control.sh", SC)).is_file() && !Path::new("/run/storycam-debian/running").exists() {
+                        spawn_detached(&format!("{}/android-control.sh", SC), &["start"]);
+                    }
+                }
                 "standby" => { let _ = Command::new("sh").arg("-c").arg("systemctl suspend").spawn(); }
                 "shutdown" => { let _ = Command::new("sh").arg("-c").arg("poweroff").spawn(); }
                 _ => {}
@@ -1067,6 +1112,9 @@ fn main() {
                 "debian-size" => {
                     if s.chars().all(|c| c.is_ascii_digit()) { ui.set_debian_size(SharedString::from(format!("{}{}", ui.get_debian_size(), s))); }
                 },
+                "android-size" => {
+                    if s.chars().all(|c| c.is_ascii_digit()) { ui.set_android_size(SharedString::from(format!("{}{}", ui.get_android_size(), s))); }
+                },
                 _ => {}
             }
         });
@@ -1084,6 +1132,7 @@ fn main() {
                 "rdp-pass" => ui.set_rdp_pass(SharedString::from(chop(&ui.get_rdp_pass()))),
                 "term" => ui.set_term_cmd(SharedString::from(chop(&ui.get_term_cmd()))),
                 "debian-size" => ui.set_debian_size(SharedString::from(chop(&ui.get_debian_size()))),
+                "android-size" => ui.set_android_size(SharedString::from(chop(&ui.get_android_size()))),
                 _ => {}
             }
         });

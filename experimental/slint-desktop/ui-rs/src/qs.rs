@@ -220,7 +220,7 @@ fn show_menu(rx: &Arc<Mutex<mpsc::Receiver<(u16, i32)>>>) -> i32 {
                                 } else if let Some(t) = qs_press.lock().unwrap().take() {
                                     if now.duration_since(t) < Duration::from_millis(700) {
                                         let mut s = sel.lock().unwrap();
-                                        *s = (*s + 1) % 6;
+                                        *s = (*s + 1) % 7;
                                         if let Some(m) = mw.upgrade() { m.set_sel(*s); }
                                     }
                                 }
@@ -336,6 +336,11 @@ fn main() {
                         let _ = std::fs::write("/tmp/qs-bright", read_bl().max(10).to_string());
                         set_touch_locked(true);
                         write_bl(0);
+                    }
+                    5 => {
+                        if std::path::Path::new("/mnt/media_rw/emulated/StoryCam/android-control.sh").is_file() && !std::path::Path::new("/run/storycam-debian/running").exists() {
+                            run_outside("sh /mnt/media_rw/emulated/StoryCam/android-control.sh start");
+                        }
                     }
                     4 => {
                         run_outside("poweroff");
